@@ -1,0 +1,16 @@
+services:
+  - type: web
+    name: iqbot-api
+    runtime: python
+    rootDir: backend
+    buildCommand: pip install -r requirements.txt
+    startCommand: uvicorn main:app --host 0.0.0.0 --port $PORT
+    envVars:
+      - key: JWT_SECRET
+        generateValue: true
+      - key: DB_PATH
+        value: /opt/render/project/src/database.db
+    disk:
+      name: iqbot-db
+      mountPath: /opt/render/project/src
+      sizeGB: 1

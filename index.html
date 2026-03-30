@@ -1,0 +1,575 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1"/>
+<title>IQ.NEXUS — Painel de Controle</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"/>
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin/>
+<link href="https://fonts.googleapis.com/css2?family=Exo+2:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet"/>
+
+<style>
+:root {
+  --bg:      #0a0c10;
+  --surface: #10151d;
+  --card:    #141b26;
+  --card2:   #111622;
+  --border:  #1e2d42;
+  --border2: #243448;
+  --cyan:    #00e5ff;
+  --green:   #00e676;
+  --red:     #ff1744;
+  --purple:  #7c4dff;
+  --yellow:  #ffd740;
+  --text:    #dce8f5;
+  --text2:   #8ca0b8;
+  --text3:   #3a5068;
+  --ui:      'Exo 2', sans-serif;
+  --mono:    'JetBrains Mono', monospace;
+}
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%;overflow:hidden}
+body{font-family:var(--ui);background:var(--bg);color:var(--text);display:flex;flex-direction:column}
+::-webkit-scrollbar{width:4px;height:4px}
+::-webkit-scrollbar-track{background:transparent}
+::-webkit-scrollbar-thumb{background:var(--border2);border-radius:4px}
+
+/* ── AUTH ── */
+#auth-overlay{position:fixed;inset:0;background:var(--bg);display:flex;align-items:center;justify-content:center;z-index:200}
+.auth-card{width:400px;background:var(--card);border:1px solid var(--border2);border-radius:16px;padding:40px;position:relative;overflow:hidden}
+.auth-card::before{content:'';position:absolute;top:0;left:10%;right:10%;height:1px;background:linear-gradient(90deg,transparent,var(--cyan),transparent)}
+.auth-logo{text-align:center;margin-bottom:32px}
+.auth-logo-icon{width:56px;height:56px;margin:0 auto 12px;border-radius:14px;background:linear-gradient(135deg,var(--cyan),var(--purple));display:flex;align-items:center;justify-content:center;font-size:26px}
+.auth-logo-name{font-size:26px;font-weight:800;color:#fff}
+.auth-logo-name span{color:var(--cyan)}
+.auth-logo-sub{font-size:11px;letter-spacing:2px;color:var(--text2);margin-top:6px}
+.auth-tabs{display:flex;gap:2px;background:var(--bg);border-radius:8px;padding:3px;margin-bottom:24px}
+.auth-tab{flex:1;padding:9px;text-align:center;font-size:12px;font-weight:700;letter-spacing:2px;text-transform:uppercase;color:var(--text2);cursor:pointer;border-radius:6px;border:none;background:transparent;transition:.15s}
+.auth-tab.active{background:var(--cyan);color:var(--bg)}
+.f-label{display:block;font-size:10px;font-weight:700;letter-spacing:2px;text-transform:uppercase;color:var(--text2);margin-bottom:7px}
+.f-input{width:100%;background:var(--bg);border:1px solid var(--border2);border-radius:8px;color:var(--text);font-family:var(--mono);font-size:13px;padding:11px 14px;outline:none;transition:.15s;margin-bottom:16px}
+.f-input:focus{border-color:var(--cyan);box-shadow:0 0 0 3px rgba(0,229,255,.1)}
+.btn-auth{width:100%;padding:13px;background:var(--cyan);color:var(--bg);border:none;border-radius:8px;font-family:var(--ui);font-size:13px;font-weight:800;letter-spacing:2px;text-transform:uppercase;cursor:pointer;transition:.15s}
+.btn-auth:hover{background:#fff;box-shadow:0 0 24px rgba(0,229,255,.35)}
+.auth-msg{font-size:12px;text-align:center;margin-top:14px;padding:10px;border-radius:6px;display:none}
+.auth-msg.err{color:var(--red);background:rgba(255,23,68,.1);border:1px solid rgba(255,23,68,.2)}
+.auth-msg.ok{color:var(--green);background:rgba(0,230,118,.1);border:1px solid rgba(0,230,118,.2)}
+
+/* ── TOPNAV ── */
+.topnav{height:60px;background:var(--surface);border-bottom:1px solid var(--border);display:flex;align-items:center;padding:0 24px;flex-shrink:0;z-index:50}
+.nav-logo{display:flex;align-items:center;gap:10px;margin-right:40px}
+.nav-logo-icon{width:36px;height:36px;background:linear-gradient(135deg,var(--cyan),var(--purple));border-radius:8px;display:flex;align-items:center;justify-content:center;font-size:18px}
+.nav-logo-name{font-size:20px;font-weight:800;color:#fff}
+.nav-logo-name span{color:var(--cyan)}
+.nav-links{display:flex;gap:2px}
+.nav-link{padding:8px 18px;font-size:13px;font-weight:600;letter-spacing:1.5px;text-transform:uppercase;color:var(--text2);cursor:pointer;border-radius:6px;transition:.15s;border:none;background:transparent}
+.nav-link:hover{color:var(--text);background:rgba(255,255,255,.04)}
+.nav-link.active{color:var(--cyan);background:rgba(0,229,255,.08)}
+.nav-right{display:flex;align-items:center;gap:16px;margin-left:auto}
+.nav-user{display:flex;flex-direction:column;align-items:flex-end;gap:1px}
+.nav-email-txt{font-size:11px;color:var(--text2)}
+.nav-acct{font-size:9px;letter-spacing:2px;color:var(--yellow);font-weight:700}
+.nav-bal{font-family:var(--mono);font-size:18px;font-weight:700;color:#fff}
+.nav-out{width:36px;height:36px;background:rgba(255,23,68,.1);border:1px solid rgba(255,23,68,.2);border-radius:8px;color:var(--red);font-size:16px;display:flex;align-items:center;justify-content:center;cursor:pointer;transition:.15s}
+.nav-out:hover{background:var(--red);color:#fff}
+
+/* API bar */
+.api-bar{background:rgba(255,215,64,.06);border-bottom:1px solid rgba(255,215,64,.12);padding:7px 24px;display:flex;align-items:center;gap:12px;font-size:12px;color:var(--yellow);flex-shrink:0}
+.api-bar input{flex:1;background:var(--surface);border:1px solid var(--border2);border-radius:6px;color:var(--text);font-family:var(--mono);font-size:12px;padding:5px 10px;outline:none}
+.api-bar input:focus{border-color:var(--yellow)}
+.btn-api{padding:5px 14px;background:var(--yellow);color:#000;border:none;border-radius:6px;font-size:11px;font-weight:800;letter-spacing:1px;cursor:pointer}
+
+/* ── APP SHELL ── */
+#app-shell{display:none;flex-direction:column;flex:1;overflow:hidden}
+.content{flex:1;overflow-y:auto;padding:24px}
+.page{display:none}
+.page.active{display:block}
+
+/* ── DASHBOARD ── */
+.dash-hdr{display:flex;align-items:flex-start;justify-content:space-between;margin-bottom:22px}
+.dash-title{font-size:22px;font-weight:800;letter-spacing:.5px;color:#fff}
+.dash-status{display:flex;align-items:center;gap:7px;margin-top:7px}
+.sdot{width:8px;height:8px;border-radius:50%;background:var(--red);box-shadow:0 0 6px var(--red)}
+.sdot.live{background:var(--green);box-shadow:0 0 8px var(--green);animation:blink 1.6s infinite}
+@keyframes blink{0%,100%{opacity:1}50%{opacity:.25}}
+.stext{font-size:11px;font-weight:700;letter-spacing:2px;color:var(--red)}
+.stext.live{color:var(--green)}
+.ctrl{display:flex;gap:12px}
+.btn-start{display:flex;align-items:center;gap:8px;padding:12px 28px;background:var(--green);color:#000;border:none;border-radius:10px;font-family:var(--ui);font-size:14px;font-weight:800;letter-spacing:1px;cursor:pointer;transition:.15s}
+.btn-start:hover{filter:brightness(1.15);box-shadow:0 0 20px rgba(0,230,118,.35)}
+.btn-stop{display:flex;align-items:center;gap:8px;padding:12px 28px;background:var(--red);color:#fff;border:none;border-radius:10px;font-family:var(--ui);font-size:14px;font-weight:800;letter-spacing:1px;cursor:pointer;transition:.15s}
+.btn-stop:hover{filter:brightness(1.15);box-shadow:0 0 20px rgba(255,23,68,.35)}
+
+/* STAT CARDS */
+.stats-row{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin-bottom:18px}
+.sc{background:var(--card);border:1px solid var(--border);border-radius:14px;padding:20px;transition:.2s}
+.sc:hover{border-color:var(--border2);transform:translateY(-1px)}
+.sc-top{display:flex;justify-content:space-between;align-items:flex-start}
+.sc-label{font-size:10px;font-weight:700;letter-spacing:2px;text-transform:uppercase;color:var(--text2)}
+.sc-icon{width:34px;height:34px;border-radius:8px;display:flex;align-items:center;justify-content:center;font-size:15px}
+.ic-br{background:rgba(255,109,0,.15)} .ic-ba{background:rgba(124,77,255,.15)} .ic-wr{background:rgba(0,230,118,.15)} .ic-pr{background:rgba(0,229,255,.15)}
+.sc-val{font-family:var(--mono);font-size:26px;font-weight:700;color:#fff;margin:10px 0 4px}
+.sc-val.offline{color:var(--red)} .sc-val.online{color:var(--green)}
+.sc-sub{font-size:11px;color:var(--text2)}
+.sc-sub.red{color:var(--red)} .sc-sub.grn{color:var(--green)}
+
+/* BOTTOM */
+.bottom{display:grid;grid-template-columns:1fr 340px;gap:14px}
+
+/* TABS */
+.tabs-card{background:var(--card);border:1px solid var(--border);border-radius:14px;display:flex;flex-direction:column;overflow:hidden;max-height:340px}
+.tabs-hdr{display:flex;border-bottom:1px solid var(--border)}
+.tab-btn{flex:1;padding:13px;font-size:12px;font-weight:700;letter-spacing:2px;text-transform:uppercase;color:var(--text2);cursor:pointer;border:none;background:transparent;border-bottom:2px solid transparent;transition:.15s}
+.tab-btn.active{color:var(--cyan);border-bottom-color:var(--cyan);background:rgba(0,229,255,.04)}
+.tab-pane{display:none;flex:1;overflow-y:auto}
+.tab-pane.active{display:block}
+table{width:100%;border-collapse:collapse}
+thead th{font-size:10px;font-weight:700;letter-spacing:2px;text-transform:uppercase;color:var(--text3);padding:11px 16px;text-align:left;border-bottom:1px solid var(--border);background:var(--card2)}
+tbody td{padding:12px 16px;font-size:13px;font-family:var(--mono);border-bottom:1px solid rgba(30,45,66,.4)}
+tbody tr:hover td{background:rgba(0,229,255,.025)}
+.empty{padding:40px;text-align:center;color:var(--text3);font-family:var(--mono);font-size:12px;letter-spacing:1px}
+
+/* BADGES */
+.badge{display:inline-flex;align-items:center;gap:4px;padding:3px 10px;border-radius:20px;font-size:11px;font-weight:700}
+.b-buy{background:rgba(0,230,118,.1);color:var(--green);border:1px solid rgba(0,230,118,.2)}
+.b-sell{background:rgba(255,23,68,.1);color:var(--red);border:1px solid rgba(255,23,68,.2)}
+.b-win{background:rgba(0,230,118,.15);color:var(--green)}
+.b-loss{background:rgba(255,23,68,.15);color:var(--red)}
+.b-open{background:rgba(255,215,64,.1);color:var(--yellow)}
+
+/* TERMINAL */
+.term-card{background:var(--card2);border:1px solid var(--border);border-radius:14px;display:flex;flex-direction:column;overflow:hidden;max-height:340px}
+.term-hdr{display:flex;align-items:center;gap:6px;padding:12px 16px;border-bottom:1px solid var(--border);background:var(--card)}
+.tdot{width:10px;height:10px;border-radius:50%}
+.term-title{font-size:10px;font-weight:700;letter-spacing:2px;color:var(--cyan);margin-left:6px}
+.term-body{flex:1;overflow-y:auto;padding:12px;font-family:var(--mono);font-size:11px;line-height:1.85}
+.tline{display:flex;gap:10px;align-items:baseline}
+.ttime{color:var(--text3);white-space:nowrap;font-size:10px}
+.ttag{font-size:9px;font-weight:700;letter-spacing:1px;padding:1px 6px;border-radius:3px;white-space:nowrap}
+.ttag.info{background:rgba(0,229,255,.12);color:var(--cyan)}
+.ttag.ok{background:rgba(0,230,118,.12);color:var(--green)}
+.ttag.err{background:rgba(255,23,68,.12);color:var(--red)}
+.ttag.warn{background:rgba(255,215,64,.12);color:var(--yellow)}
+.tmsg{color:var(--text);font-size:11px}
+
+/* CONFIG */
+.cfg-grid{display:grid;grid-template-columns:1fr 1fr;gap:18px}
+.cfg-card{background:var(--card);border:1px solid var(--border);border-radius:14px;padding:24px}
+.cfg-title{font-size:11px;font-weight:800;letter-spacing:2px;text-transform:uppercase;color:var(--cyan);padding-bottom:14px;border-bottom:1px solid var(--border);margin-bottom:18px;display:flex;align-items:center;gap:8px}
+.frow{margin-bottom:15px}
+.frow label{display:block;font-size:10px;font-weight:700;letter-spacing:2px;text-transform:uppercase;color:var(--text2);margin-bottom:7px}
+.frow input,.frow select{width:100%;background:var(--bg);border:1px solid var(--border2);border-radius:8px;color:var(--text);font-family:var(--mono);font-size:13px;padding:10px 12px;outline:none;transition:.15s}
+.frow input:focus,.frow select:focus{border-color:var(--cyan);box-shadow:0 0 0 3px rgba(0,229,255,.1)}
+.toggle-row{display:flex;justify-content:space-between;align-items:center;padding:9px 0}
+.toggle-lbl{font-size:13px;font-weight:600}
+.tog{position:relative;width:44px;height:24px}
+.tog input{opacity:0;width:0;height:0}
+.slid{position:absolute;inset:0;background:var(--border2);border-radius:24px;cursor:pointer;transition:.2s}
+.slid::before{content:'';position:absolute;width:18px;height:18px;left:3px;top:3px;background:var(--text2);border-radius:50%;transition:.2s}
+input:checked+.slid{background:var(--cyan)}
+input:checked+.slid::before{transform:translateX(20px);background:var(--bg)}
+.save-bar{display:flex;justify-content:flex-end;padding-top:18px}
+.btn-save{padding:12px 32px;background:var(--cyan);color:var(--bg);border:none;border-radius:10px;font-family:var(--ui);font-size:13px;font-weight:800;letter-spacing:2px;text-transform:uppercase;cursor:pointer;transition:.15s}
+.btn-save:hover{background:#fff;box-shadow:0 0 20px rgba(0,229,255,.3)}
+
+/* TOAST */
+#toast{position:fixed;bottom:22px;right:22px;background:var(--card);border:1px solid var(--border2);border-radius:10px;padding:12px 18px;font-size:13px;font-weight:600;z-index:999;transform:translateY(60px);opacity:0;transition:all .25s cubic-bezier(.4,0,.2,1);pointer-events:none}
+#toast.show{transform:translateY(0);opacity:1}
+#toast.ok{border-left:3px solid var(--green);color:var(--green)}
+#toast.err{border-left:3px solid var(--red);color:var(--red)}
+#toast.info{border-left:3px solid var(--cyan);color:var(--cyan)}
+</style>
+</head>
+<body>
+
+<!-- AUTH -->
+<div id="auth-overlay">
+  <div class="auth-card">
+    <div class="auth-logo">
+      <div class="auth-logo-icon">⚡</div>
+      <div class="auth-logo-name">IQ.<span>NEXUS</span></div>
+      <div class="auth-logo-sub">SISTEMA DE SINAIS AUTOMATIZADOS</div>
+    </div>
+    <div class="auth-tabs">
+      <button class="auth-tab active" onclick="authTab('login')">ENTRAR</button>
+      <button class="auth-tab"        onclick="authTab('register')">CADASTRAR</button>
+    </div>
+    <div id="form-login">
+      <label class="f-label">Email</label>
+      <input class="f-input" id="l-email" type="email" placeholder="seu@email.com"/>
+      <label class="f-label">Senha</label>
+      <input class="f-input" id="l-pass" type="password" placeholder="••••••••"/>
+      <button class="btn-auth" onclick="doLogin()">ACESSAR</button>
+    </div>
+    <div id="form-register" style="display:none">
+      <label class="f-label">Email</label>
+      <input class="f-input" id="r-email" type="email" placeholder="seu@email.com"/>
+      <label class="f-label">Senha</label>
+      <input class="f-input" id="r-pass" type="password" placeholder="mínimo 6 caracteres"/>
+      <button class="btn-auth" onclick="doRegister()">CRIAR CONTA</button>
+    </div>
+    <div class="auth-msg" id="auth-msg"></div>
+  </div>
+</div>
+
+<!-- APP -->
+<div id="app-shell">
+  <!-- TOPNAV -->
+  <nav class="topnav">
+    <div class="nav-logo">
+      <div class="nav-logo-icon">⚡</div>
+      <div class="nav-logo-name">IQ.<span>NEXUS</span></div>
+    </div>
+    <div class="nav-links">
+      <button class="nav-link active" onclick="navigate('dashboard',this)">DASHBOARD</button>
+      <button class="nav-link"        onclick="navigate('config',this)">CONFIGURAÇÕES</button>
+    </div>
+    <div class="nav-right">
+      <div class="nav-user">
+        <div class="nav-email-txt" id="nav-email">—</div>
+        <div class="nav-acct">PRACTICE</div>
+        <div class="nav-bal" id="nav-bal">$0.00</div>
+      </div>
+      <button class="nav-out" title="Sair" onclick="doLogout()">⇥</button>
+    </div>
+  </nav>
+
+  <!-- API BAR -->
+  <div class="api-bar">
+    ⚠ Back-end URL:
+    <input id="api-url" type="text" placeholder="https://seu-bot.onrender.com"/>
+    <button class="btn-api" onclick="saveApi()">SALVAR</button>
+  </div>
+
+  <div class="content">
+
+    <!-- DASHBOARD PAGE -->
+    <div class="page active" id="page-dashboard">
+      <div class="dash-hdr">
+        <div>
+          <div class="dash-title">PAINEL DE CONTROLE</div>
+          <div class="dash-status">
+            <div class="sdot" id="sdot"></div>
+            <span class="stext" id="stext">SISTEMA PARADO</span>
+          </div>
+        </div>
+        <div class="ctrl">
+          <button class="btn-start" onclick="botStart()">▶ INICIAR</button>
+          <button class="btn-stop"  onclick="botStop()">■ PARAR</button>
+        </div>
+      </div>
+
+      <div class="stats-row">
+        <div class="sc">
+          <div class="sc-top"><div class="sc-label">Conexão Broker</div><div class="sc-icon ic-br">🔌</div></div>
+          <div class="sc-val offline" id="sc-broker">OFFLINE</div>
+          <div class="sc-sub red" id="sc-broker-sub">Reconectando...</div>
+        </div>
+        <div class="sc">
+          <div class="sc-top"><div class="sc-label">Saldo Disponível</div><div class="sc-icon ic-ba">💳</div></div>
+          <div class="sc-val" id="sc-bal">$0.00</div>
+          <div class="sc-sub" id="sc-bal-sub">Conta prática</div>
+        </div>
+        <div class="sc">
+          <div class="sc-top"><div class="sc-label">Taxa de Acerto</div><div class="sc-icon ic-wr">%</div></div>
+          <div class="sc-val" id="sc-wr">0.0%</div>
+          <div class="sc-sub" id="sc-wl">0 Wins / 0 Losses</div>
+        </div>
+        <div class="sc">
+          <div class="sc-top"><div class="sc-label">Lucro Total</div><div class="sc-icon ic-pr">📈</div></div>
+          <div class="sc-val" id="sc-profit">$0.00</div>
+          <div class="sc-sub">resultado acumulado</div>
+        </div>
+      </div>
+
+      <div class="bottom">
+        <!-- TABS -->
+        <div class="tabs-card">
+          <div class="tabs-hdr">
+            <button class="tab-btn active" onclick="switchTab('ativas',this)">ATIVAS (<span id="cnt-ativas">0</span>)</button>
+            <button class="tab-btn"        onclick="switchTab('historico',this)">HISTÓRICO</button>
+          </div>
+          <div class="tab-pane active" id="tab-ativas">
+            <table>
+              <thead><tr><th>ID</th><th>Ativo</th><th>Ordem</th><th>Entrada</th><th>Resultado</th></tr></thead>
+              <tbody id="tb-ativas"><tr><td colspan="5"><div class="empty">Nenhuma operação encontrada</div></td></tr></tbody>
+            </table>
+          </div>
+          <div class="tab-pane" id="tab-historico">
+            <table>
+              <thead><tr><th>ID</th><th>Ativo</th><th>Ordem</th><th>Valor</th><th>Entrada</th><th>Resultado</th><th>Lucro</th></tr></thead>
+              <tbody id="tb-hist"><tr><td colspan="7"><div class="empty">Nenhuma operação encontrada</div></td></tr></tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- TERMINAL -->
+        <div class="term-card">
+          <div class="term-hdr">
+            <div class="tdot" style="background:#ff5f57"></div>
+            <div class="tdot" style="background:#febc2e;margin-left:5px"></div>
+            <div class="tdot" style="background:#28c840;margin-left:5px"></div>
+            <div class="term-title">&gt;_ TERMINAL DE EXECUÇÃO</div>
+          </div>
+          <div class="term-body" id="terminal"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- CONFIG PAGE -->
+    <div class="page" id="page-config">
+      <div class="dash-title" style="margin-bottom:22px">CONFIGURAÇÕES</div>
+      <div class="cfg-grid">
+        <div class="cfg-card">
+          <div class="cfg-title">📱 TELEGRAM</div>
+          <div class="frow"><label>Token do Bot</label><input id="c-tg-t" type="text" placeholder="123456:ABC-DEF…"/></div>
+          <div class="frow"><label>Chat ID</label><input id="c-tg-c" type="text" placeholder="-100123456789"/></div>
+        </div>
+        <div class="cfg-card">
+          <div class="cfg-title">🏦 BROKER — IQ OPTION</div>
+          <div class="frow"><label>Email</label><input id="c-bk-e" type="email" placeholder="seu@email.com"/></div>
+          <div class="frow"><label>Senha</label><input id="c-bk-p" type="password" placeholder="••••••••"/></div>
+        </div>
+        <div class="cfg-card">
+          <div class="cfg-title">🎯 ESTRATÉGIA</div>
+          <div class="frow"><label>Ativos (vírgula)</label><input id="c-assets" type="text" placeholder="EURUSD, GBPUSD, USDJPY"/></div>
+          <div class="frow"><label>Timeframe</label><select id="c-tf"><option>1m</option><option>5m</option><option>15m</option><option>30m</option><option>1h</option><option>4h</option></select></div>
+          <div class="frow"><label>Indicadores (vírgula)</label><input id="c-ind" type="text" placeholder="rsi, macd, bollinger"/></div>
+          <div class="frow"><label>Duração da operação (min)</label><input id="c-dur" type="number" min="1" max="60" placeholder="5"/></div>
+          <div class="frow"><label>Máx. operações simultâneas</label><input id="c-maxops" type="number" min="1" max="10" placeholder="1"/></div>
+        </div>
+        <div class="cfg-card">
+          <div class="cfg-title">📊 MARTINGALE</div>
+          <div class="toggle-row">
+            <span class="toggle-lbl">Ativar Martingale</span>
+            <label class="tog"><input type="checkbox" id="c-mg-on"/><span class="slid"></span></label>
+          </div>
+          <div style="margin-top:12px">
+            <div class="frow"><label>Fator de multiplicação</label><input id="c-mg-f" type="number" step="0.1" placeholder="2.0"/></div>
+            <div class="frow"><label>Máximo de passos</label><input id="c-mg-s" type="number" min="1" max="10" placeholder="2"/></div>
+            <div class="frow"><label>Valor inicial (R$)</label><input id="c-mg-v" type="number" step="0.5" placeholder="1"/></div>
+          </div>
+        </div>
+      </div>
+      <div class="save-bar"><button class="btn-save" onclick="saveConfig()">💾 SALVAR CONFIGURAÇÕES</button></div>
+    </div>
+
+  </div>
+</div>
+
+<div id="toast"></div>
+
+<script>
+let TOKEN = localStorage.getItem('nx_token')||'';
+let EMAIL = localStorage.getItem('nx_email')||'';
+let API   = localStorage.getItem('nx_api')  ||'';
+let pollT = null;
+const seenLogs = new Set();
+
+document.addEventListener('DOMContentLoaded', ()=>{
+  document.getElementById('api-url').value = API;
+  addLog('Sistema inicializado','info');
+  if (TOKEN) bootApp();
+  ['l-email','l-pass'].forEach(id =>
+    document.getElementById(id).addEventListener('keydown',e=>e.key==='Enter'&&doLogin()));
+});
+
+/* AUTH */
+function authTab(t){
+  document.querySelectorAll('.auth-tab').forEach((el,i)=>el.classList.toggle('active',i===(t==='login'?0:1)));
+  document.getElementById('form-login').style.display    = t==='login'?'':'none';
+  document.getElementById('form-register').style.display = t==='register'?'':'none';
+  setMsg('','');
+}
+async function doLogin(){
+  const e=v('l-email'),p=v('l-pass');
+  if(!e||!p)return setMsg('Preencha todos os campos','err');
+  try{ const d=await req('POST','/api/auth/login',{email:e,password:p},false); sess(d); bootApp(); }
+  catch(err){ setMsg(err.message,'err') }
+}
+async function doRegister(){
+  const e=v('r-email'),p=v('r-pass');
+  if(!e||!p)return setMsg('Preencha todos os campos','err');
+  try{ const d=await req('POST','/api/auth/register',{email:e,password:p},false); sess(d); bootApp(); toast('Conta criada!','ok'); }
+  catch(err){ setMsg(err.message,'err') }
+}
+function sess(d){ TOKEN=d.token; EMAIL=d.email; localStorage.setItem('nx_token',TOKEN); localStorage.setItem('nx_email',EMAIL); }
+function bootApp(){
+  document.getElementById('auth-overlay').style.display='none';
+  document.getElementById('app-shell').style.display='flex';
+  document.getElementById('nav-email').textContent=EMAIL;
+  loadConfig(); loadStats(); loadHistory(); startPoll();
+}
+function doLogout(){
+  TOKEN=''; EMAIL=''; localStorage.removeItem('nx_token'); localStorage.removeItem('nx_email');
+  stopPoll();
+  document.getElementById('auth-overlay').style.display='flex';
+  document.getElementById('app-shell').style.display='none';
+}
+function setMsg(msg,type){ const el=document.getElementById('auth-msg'); el.textContent=msg; el.className='auth-msg '+(type||''); el.style.display=msg?'block':'none'; }
+
+/* NAV */
+function navigate(page,btn){
+  document.querySelectorAll('.nav-link').forEach(el=>el.classList.remove('active'));
+  document.querySelectorAll('.page').forEach(el=>el.classList.remove('active'));
+  btn.classList.add('active');
+  document.getElementById('page-'+page).classList.add('active');
+  if(page==='config') loadConfig();
+}
+function switchTab(name,btn){
+  document.querySelectorAll('.tab-btn').forEach(el=>el.classList.remove('active'));
+  document.querySelectorAll('.tab-pane').forEach(el=>el.classList.remove('active'));
+  btn.classList.add('active');
+  document.getElementById('tab-'+name).classList.add('active');
+}
+
+/* API */
+function saveApi(){ API=document.getElementById('api-url').value.trim().replace(/\/$/,''); localStorage.setItem('nx_api',API); toast('URL salva!','ok'); }
+async function req(method,path,body=null,auth=true){
+  if(!API){ toast('Configure a URL do back-end','err'); throw new Error('URL não configurada'); }
+  const opts={ method, headers:{'Content-Type':'application/json',...(auth&&TOKEN?{'Authorization':'Bearer '+TOKEN}:{})} };
+  if(body) opts.body=JSON.stringify(body);
+  const res=await fetch(API+path,opts);
+  if(!res.ok){ const e=await res.json().catch(()=>({detail:res.statusText})); throw new Error(e.detail||'Erro'); }
+  return res.json();
+}
+
+/* BOT */
+async function botStart(){ try{ await req('POST','/api/bot/start'); toast('Bot iniciado!','ok'); } catch(e){ toast(e.message,'err') } }
+async function botStop(){  try{ await req('POST','/api/bot/stop');  toast('Bot parado','info'); } catch(e){ toast(e.message,'err') } }
+function startPoll(){ pollT=setInterval(poll,3000); poll(); }
+function stopPoll(){ clearInterval(pollT); }
+
+async function poll(){
+  try{
+    const s=await req('GET','/api/bot/status');
+    const on=s.running;
+    document.getElementById('sdot').classList.toggle('live',on);
+    const st=document.getElementById('stext');
+    st.textContent=on?'SISTEMA ATIVO':'SISTEMA PARADO'; st.className='stext'+(on?' live':'');
+
+    if(s.balance!==undefined){
+      const b='$'+parseFloat(s.balance).toFixed(2);
+      document.getElementById('sc-bal').textContent=b;
+      document.getElementById('nav-bal').textContent=b;
+    }
+    const bk=document.getElementById('sc-broker'),bs=document.getElementById('sc-broker-sub');
+    if(on){ bk.textContent='ONLINE'; bk.className='sc-val online'; bs.textContent='Conectado'; bs.className='sc-sub grn'; }
+    else  { bk.textContent='OFFLINE';bk.className='sc-val offline';bs.textContent='Reconectando...';bs.className='sc-sub red'; }
+
+    if(s.logs?.length) s.logs.forEach(l=>{ if(seenLogs.has(l))return; seenLogs.add(l); addLog(l); });
+    if(s.active_ops!=null) document.getElementById('cnt-ativas').textContent=s.active_ops;
+    loadStats();
+  }catch(_){}
+}
+
+/* TERMINAL */
+function addLog(msg,type){
+  const box=document.getElementById('terminal');
+  const now=new Date().toLocaleTimeString('pt-BR');
+  let tag=type||'info';
+  if(!type){
+    if(msg.includes('✅')||msg.includes('WIN')) tag='ok';
+    else if(msg.includes('❌')||msg.toLowerCase().includes('erro')) tag='err';
+    else if(msg.includes('⚠️')) tag='warn';
+  }
+  const line=document.createElement('div');
+  line.className='tline';
+  line.innerHTML=`<span class="ttime">[${now}]</span><span class="ttag ${tag}">${tag.toUpperCase()}</span><span class="tmsg">${msg}</span>`;
+  box.appendChild(line);
+  box.scrollTop=box.scrollHeight;
+}
+
+/* STATS */
+async function loadStats(){
+  try{
+    const s=await req('GET','/api/operations/stats');
+    document.getElementById('sc-wr').textContent=s.winrate+'%';
+    document.getElementById('sc-wl').textContent=`${s.wins} Wins / ${s.losses} Losses`;
+    const p=parseFloat(s.total_profit||0);
+    document.getElementById('sc-profit').textContent='$'+p.toFixed(2);
+    document.getElementById('sc-profit').style.color=p>=0?'var(--green)':'var(--red)';
+  }catch(_){}
+}
+
+/* HISTORY */
+async function loadHistory(){
+  try{
+    const ops=await req('GET','/api/operations/?limit=100');
+    const closed=ops.filter(o=>o.result), open=ops.filter(o=>!o.result);
+    document.getElementById('cnt-ativas').textContent=open.length;
+    document.getElementById('tb-ativas').innerHTML=open.length?open.map(o=>`<tr>
+      <td style="color:var(--text2)">${o.id}</td>
+      <td style="color:var(--cyan);font-weight:700">${o.asset}</td>
+      <td>${o.direction==='buy'?'<span class="badge b-buy">▲ COMPRA</span>':'<span class="badge b-sell">▼ VENDA</span>'}</td>
+      <td style="color:var(--text2)">${(o.entry_time||'').substring(11,19)}</td>
+      <td><span class="badge b-open">⏳ ABERTA</span></td></tr>`).join('')
+      :'<tr><td colspan="5"><div class="empty">Nenhuma operação encontrada</div></td></tr>';
+    document.getElementById('tb-hist').innerHTML=closed.length?closed.map(o=>{
+      const p=o.profit!==null?parseFloat(o.profit):null;
+      return `<tr>
+        <td style="color:var(--text2)">${o.id}</td>
+        <td style="color:var(--cyan);font-weight:700">${o.asset}</td>
+        <td>${o.direction==='buy'?'<span class="badge b-buy">▲ COMPRA</span>':'<span class="badge b-sell">▼ VENDA</span>'}</td>
+        <td style="color:var(--text2)">${o.amount!=null?'$'+parseFloat(o.amount).toFixed(2):'—'}</td>
+        <td style="color:var(--text2)">${(o.entry_time||'').substring(11,19)}</td>
+        <td>${o.result==='win'?'<span class="badge b-win">✅ WIN</span>':'<span class="badge b-loss">❌ LOSS</span>'}</td>
+        <td style="color:${p>=0?'var(--green)':'var(--red)'}">${p!==null?'$'+p.toFixed(2):'—'}</td></tr>`;
+    }).join(''):'<tr><td colspan="7"><div class="empty">Nenhuma operação encontrada</div></td></tr>';
+  }catch(_){}
+}
+
+/* CONFIG */
+async function loadConfig(){
+  try{
+    const c=await req('GET','/api/config/');
+    document.getElementById('c-tg-t').value=c.telegram?.token||'';
+    document.getElementById('c-tg-c').value=c.telegram?.chat_id||'';
+    document.getElementById('c-bk-e').value=c.broker?.email||'';
+    document.getElementById('c-bk-p').value=c.broker?.password||'';
+    const s=c.strategy||{};
+    document.getElementById('c-assets').value=(s.assets||[]).join(', ');
+    document.getElementById('c-tf').value=s.timeframe||'1m';
+    document.getElementById('c-ind').value=(s.indicators||[]).join(', ');
+    document.getElementById('c-dur').value=s.operation_duration||5;
+    document.getElementById('c-maxops').value=s.max_concurrent_operations||1;
+    const mg=s.martingale||{};
+    document.getElementById('c-mg-on').checked=!!mg.enabled;
+    document.getElementById('c-mg-f').value=mg.factor||2.0;
+    document.getElementById('c-mg-s').value=mg.max_steps||2;
+    document.getElementById('c-mg-v').value=mg.initial_amount||1;
+  }catch(_){}
+}
+async function saveConfig(){
+  const cfg={
+    telegram:{token:v('c-tg-t'),chat_id:v('c-tg-c')},
+    broker:{email:v('c-bk-e'),password:v('c-bk-p')},
+    strategy:{
+      assets:v('c-assets').split(',').map(s=>s.trim()).filter(Boolean),
+      timeframe:v('c-tf'),
+      indicators:v('c-ind').split(',').map(s=>s.trim()).filter(Boolean),
+      operation_duration:parseInt(v('c-dur'))||5,
+      max_concurrent_operations:parseInt(v('c-maxops'))||1,
+      martingale:{
+        enabled:document.getElementById('c-mg-on').checked,
+        factor:parseFloat(v('c-mg-f'))||2,
+        max_steps:parseInt(v('c-mg-s'))||2,
+        initial_amount:parseFloat(v('c-mg-v'))||1,
+      }
+    }
+  };
+  try{ await req('POST','/api/config/',cfg); toast('Configurações salvas!','ok'); }
+  catch(e){ toast(e.message,'err') }
+}
+
+/* UTILS */
+function v(id){ return document.getElementById(id).value.trim(); }
+let _tt;
+function toast(msg,type='info'){
+  const el=document.getElementById('toast');
+  el.textContent=msg; el.className='show '+type;
+  clearTimeout(_tt); _tt=setTimeout(()=>el.className='',3000);
+}
+</script>
+</body>
+</html>
