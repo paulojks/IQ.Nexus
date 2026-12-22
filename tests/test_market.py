@@ -16,13 +16,13 @@ class IndicatorsTest(unittest.TestCase):
         self.assertGreater(rsi(values), 90)
         self.assertGreater(macd(values)[2], 0)
         result = analyze("EURUSD", "5m", candles(values))
-        self.assertIn(result.direction, ("CALL", "NEUTRO"))
+        self.assertIn(result.direction, ("COMPRA", "NEUTRO"))
 
     def test_falling_series(self):
         values = [120 - i * 0.2 for i in range(80)]
         self.assertLess(rsi(values), 10)
         result = analyze("EURUSD", "5m", candles(values))
-        self.assertIn(result.direction, ("PUT", "NEUTRO"))
+        self.assertIn(result.direction, ("VENDA", "NEUTRO"))
 
     def test_helpers(self):
         self.assertEqual(len(ema([1, 2, 3], 2)), 3)
