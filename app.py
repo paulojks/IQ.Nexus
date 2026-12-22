@@ -1,0 +1,364 @@
+"""IQ.NEXUS Market — painel de análise e simulação (paper trading).
+
+Somente biblioteca padrão do Python. Lê dados públicos, calcula indicadores,
+registra sinais simulados e pode avisar no Telegram. Não conecta em corretora
+e não executa ordens reais.
+"""
+from __future__ import annotations
+
+import base64
+import hashlib
+import hmac
+import json
+import os
+import secrets
+import sqlite3
+import threading
+import time
+import urllib.parse
+import urllib.request
+from datetime import datetime, timezone
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+
+from market import TIMEFRAMES, analyze, fetch_candles, supported_assets
+
+ROOT = Path(__file__).resolve().parent
+DB_PATH = Path(os.environ.get("DB_PATH", ROOT / "database.db"))
+SECRET = os.environ.get("APP_SECRET") or os.environ.get("JWT_SECRET") or secrets.token_hex(32)
+TOKEN_HOURS = 24
+DEFAULT_CONFIG = {
+    "assets": ["EURUSD", "GBPUSD", "USDJPY", "BTCUSD"],
+    "timeframe": "5m",
+    "interval_seconds": 60,
+    "simulation_minutes": 5,
+    "min_score": 4,
+    "telegram_token": "",
+    "telegram_chat_id": "",
+}
+
+_workers: dict[int, threading.Thread] = {}
+_running: dict[int, bool] = {}
+_logs: dict[int, list[str]] = {}
+_lock = threading.Lock()
+
+
+def now_iso() -> str:
+    return datetime.now(timezone.utc).isoformat()
+
+
+def db() -> sqlite3.Connection:
+    conn = sqlite3.connect(DB_PATH)
+    conn.row_factory = sqlite3.Row
+    return conn
+
+
+def init_db() -> None:
+    DB_PATH.parent.mkdir(parents=True, exist_ok=True)
+    with db() as conn:
+        conn.executescript("""
+        CREATE TABLE IF NOT EXISTS users (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            email TEXT UNIQUE NOT NULL,
+            password_hash TEXT NOT NULL,
+            salt TEXT NOT NULL,
+            created_at TEXT NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS user_config (
+            user_id INTEGER PRIMARY KEY,
+            config_json TEXT NOT NULL,
+            FOREIGN KEY(user_id) REFERENCES users(id)
+        );
+        CREATE TABLE IF NOT EXISTS paper_operations (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            user_id INTEGER NOT NULL,
+            asset TEXT NOT NULL,
+            timeframe TEXT NOT NULL,
+            direction TEXT NOT NULL,
+            score INTEGER NOT NULL,
+            entry_price REAL NOT NULL,
+            exit_price REAL,
+            entry_time TEXT NOT NULL,
+            exit_time TEXT NOT NULL,
+            result TEXT,
+            change_percent REAL,
+            reasons_json TEXT NOT NULL,
+            FOREIGN KEY(user_id) REFERENCES users(id)
+        );
+        """)
+
+
+def hash_password(password: str, salt: bytes) -> str:
+    return hashlib.pbkdf2_hmac("sha256", password.encode(), salt, 200_000).hex()
+
+
+def make_token(user_id: int, email: str) -> str:
+    payload = {"user_id": user_id, "email": email, "exp": int(time.time()) + TOKEN_HOURS * 3600}
+    body = base64.urlsafe_b64encode(json.dumps(payload, separators=(",", ":")).encode()).decode().rstrip("=")
+    signature = hmac.new(SECRET.encode(), body.encode(), hashlib.sha256).hexdigest()
+    return f"{body}.{signature}"
+
+
+def verify_token(token: str) -> dict | None:
+    try:
+        body, signature = token.split(".", 1)
+        expected = hmac.new(SECRET.encode(), body.encode(), hashlib.sha256).hexdigest()
+        if not hmac.compare_digest(signature, expected):
+            return None
+        payload = json.loads(base64.urlsafe_b64decode(body + "=" * (-len(body) % 4)))
+        return payload if payload["exp"] > time.time() else None
+    except Exception:
+        return None
+
+
+def get_config(user_id: int) -> dict:
+    with db() as conn:
+        row = conn.execute("SELECT config_json FROM user_config WHERE user_id=?", (user_id,)).fetchone()
+    config = dict(DEFAULT_CONFIG)
+    if row:
+        config.update(json.loads(row["config_json"]))
+    return config
+
+
+def save_config(user_id: int, config: dict) -> dict:
+    clean = dict(DEFAULT_CONFIG)
+    clean.update({k: config[k] for k in DEFAULT_CONFIG if k in config})
+    clean["assets"] = [a.upper().replace("/", "") for a in clean["assets"] if a.upper().replace("/", "") in supported_assets()][:10]
+    if not clean["assets"]:
+        clean["assets"] = DEFAULT_CONFIG["assets"]
+    if clean["timeframe"] not in TIMEFRAMES:
+        clean["timeframe"] = "5m"
+    clean["interval_seconds"] = max(30, min(3600, int(clean["interval_seconds"])))
+    clean["simulation_minutes"] = max(1, min(1440, int(clean["simulation_minutes"])))
+    clean["min_score"] = max(3, min(7, int(clean["min_score"])))
+    with db() as conn:
+        conn.execute("INSERT OR REPLACE INTO user_config(user_id, config_json) VALUES(?,?)", (user_id, json.dumps(clean)))
+    return clean
+
+
+def public_config(config: dict) -> dict:
+    result = dict(config)
+    result["telegram_token_set"] = bool(result.pop("telegram_token", ""))
+    return result
+
+
+def add_log(user_id: int, message: str) -> None:
+    stamp = datetime.now().strftime("%H:%M:%S")
+    with _lock:
+        _logs.setdefault(user_id, []).append(f"[{stamp}] {message}")
+        _logs[user_id] = _logs[user_id][-200:]
+
+
+def send_telegram(config: dict, text: str) -> None:
+    token, chat_id = config.get("telegram_token"), config.get("telegram_chat_id")
+    if not token or not chat_id:
+        return
+    data = urllib.parse.urlencode({"chat_id": chat_id, "text": text}).encode()
+    request = urllib.request.Request(f"https://api.telegram.org/bot{token}/sendMessage", data=data)
+    with urllib.request.urlopen(request, timeout=15) as response:
+        response.read()
+
+
+def settle_due(user_id: int) -> None:
+    with db() as conn:
+        rows = conn.execute(
+            "SELECT * FROM paper_operations WHERE user_id=? AND result IS NULL AND exit_time<=?",
+            (user_id, now_iso()),
+        ).fetchall()
+    for row in rows:
+        try:
+            candles = fetch_candles(row["asset"], row["timeframe"], force=True)
+            exit_price = candles[-1]["close"]
+            change = (exit_price / row["entry_price"] - 1) * 100
+            won = change > 0 if row["direction"] == "CALL" else change < 0
+            result = "win" if won else "loss" if change != 0 else "draw"
+            with db() as conn:
+                conn.execute("UPDATE paper_operations SET exit_price=?, result=?, change_percent=? WHERE id=?",
+                             (exit_price, result, change, row["id"]))
+            add_log(user_id, f"Simulação #{row['id']} {row['asset']} {row['direction']}: {result} ({change:+.4f}%)")
+        except Exception as exc:
+            add_log(user_id, f"Erro ao liquidar simulação #{row['id']}: {exc}")
+
+
+def worker(user_id: int) -> None:
+    _running[user_id] = True
+    add_log(user_id, "Monitor iniciado (somente análise e simulação)")
+    last_signal: dict[str, float] = {}
+    try:
+        while _running.get(user_id):
+            config = get_config(user_id)
+            settle_due(user_id)
+            for asset in config["assets"]:
+                if not _running.get(user_id):
+                    break
+                try:
+                    analysis = analyze(asset, config["timeframe"])
+                    add_log(user_id, f"{asset} {config['timeframe']}: {analysis.price:.5f} | score {analysis.score:+d} | {analysis.direction} | RSI {analysis.rsi:.1f}")
+                    cooldown = config["simulation_minutes"] * 60
+                    if analysis.direction != "NEUTRO" and abs(analysis.score) >= config["min_score"] and time.time() - last_signal.get(asset, 0) >= cooldown:
+                        last_signal[asset] = time.time()
+                        entry = datetime.now(timezone.utc)
+                        exit_at = entry.timestamp() + config["simulation_minutes"] * 60
+                        with db() as conn:
+                            cursor = conn.execute(
+                                """INSERT INTO paper_operations(user_id,asset,timeframe,direction,score,entry_price,entry_time,exit_time,reasons_json)
+                                   VALUES(?,?,?,?,?,?,?,?,?)""",
+                                (user_id, asset, config["timeframe"], analysis.direction, analysis.score, analysis.price,
+                                 entry.isoformat(), datetime.fromtimestamp(exit_at, timezone.utc).isoformat(), json.dumps(analysis.reasons)),
+                            )
+                            op_id = cursor.lastrowid
+                        message = (f"IQ.NEXUS Market — sinal simulado #{op_id}\n{asset} {config['timeframe']} | {analysis.direction} | score {analysis.score:+d}\n"
+                                   f"Preço: {analysis.price:.5f} | RSI {analysis.rsi:.1f}\n" + "\n".join("• " + r for r in analysis.reasons) +
+                                   "\nSomente simulação. Não é recomendação de investimento.")
+                        add_log(user_id, message.replace("\n", " | "))
+                        try:
+                            send_telegram(config, message)
+                        except Exception as exc:
+                            add_log(user_id, f"Telegram não enviado: {exc}")
+                except Exception as exc:
+                    add_log(user_id, f"Erro em {asset}: {exc}")
+            for _ in range(config["interval_seconds"]):
+                if not _running.get(user_id):
+                    break
+                time.sleep(1)
+    finally:
+        _running[user_id] = False
+        add_log(user_id, "Monitor parado")
+
+
+class Handler(BaseHTTPRequestHandler):
+    server_version = "IQNexusMarket/1.0"
+
+    def log_message(self, fmt, *args):
+        print(f"{self.address_string()} - {fmt % args}")
+
+    def send_json(self, status: int, payload: dict | list) -> None:
+        body = json.dumps(payload).encode()
+        self.send_response(status)
+        self.send_header("Content-Type", "application/json; charset=utf-8")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def read_json(self) -> dict:
+        length = int(self.headers.get("Content-Length") or 0)
+        return json.loads(self.rfile.read(length) or b"{}")
+
+    def auth_user(self) -> dict | None:
+        header = self.headers.get("Authorization", "")
+        return verify_token(header.removeprefix("Bearer ").strip()) if header.startswith("Bearer ") else None
+
+    def require_user(self) -> dict | None:
+        user = self.auth_user()
+        if not user:
+            self.send_json(401, {"detail": "Sessão expirada. Faça login novamente."})
+        return user
+
+    def do_GET(self):
+        parsed = urllib.parse.urlparse(self.path)
+        path, query = parsed.path, urllib.parse.parse_qs(parsed.query)
+        try:
+            if path in ("/", "/index.html"):
+                body = (ROOT / "static" / "index.html").read_bytes()
+                self.send_response(200)
+                self.send_header("Content-Type", "text/html; charset=utf-8")
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers(); self.wfile.write(body); return
+            if path == "/api/health":
+                return self.send_json(200, {"status": "healthy", "mode": "analysis-and-paper-trading", "assets": supported_assets()})
+            user = self.require_user()
+            if not user: return
+            user_id = user["user_id"]
+            if path == "/api/config":
+                return self.send_json(200, public_config(get_config(user_id)))
+            if path == "/api/analysis":
+                asset = query.get("asset", ["EURUSD"])[0]
+                timeframe = query.get("timeframe", ["5m"])[0]
+                return self.send_json(200, analyze(asset, timeframe).public())
+            if path == "/api/monitor/status":
+                settle_due(user_id)
+                return self.send_json(200, {"running": _running.get(user_id, False), "logs": _logs.get(user_id, [])[-60:]})
+            if path == "/api/operations":
+                settle_due(user_id)
+                with db() as conn:
+                    rows = conn.execute("SELECT * FROM paper_operations WHERE user_id=? ORDER BY id DESC LIMIT 100", (user_id,)).fetchall()
+                return self.send_json(200, [dict(r) for r in rows])
+            if path == "/api/operations/stats":
+                settle_due(user_id)
+                with db() as conn:
+                    row = conn.execute("""SELECT COUNT(*) total,
+                        SUM(CASE WHEN result='win' THEN 1 ELSE 0 END) wins,
+                        SUM(CASE WHEN result='loss' THEN 1 ELSE 0 END) losses,
+                        SUM(CASE WHEN result IS NULL THEN 1 ELSE 0 END) open
+                        FROM paper_operations WHERE user_id=?""", (user_id,)).fetchone()
+                total, wins, losses, open_ops = row["total"] or 0, row["wins"] or 0, row["losses"] or 0, row["open"] or 0
+                closed = wins + losses
+                return self.send_json(200, {"total": total, "wins": wins, "losses": losses, "open": open_ops,
+                                            "winrate": round(wins / closed * 100, 1) if closed else 0})
+            return self.send_json(404, {"detail": "Rota não encontrada"})
+        except Exception as exc:
+            return self.send_json(400, {"detail": str(exc)})
+
+    def do_POST(self):
+        path = urllib.parse.urlparse(self.path).path
+        try:
+            body = self.read_json() if int(self.headers.get("Content-Length") or 0) else {}
+            if path in ("/api/auth/register", "/api/auth/login"):
+                email = str(body.get("email", "")).strip().lower()
+                password = str(body.get("password", ""))
+                if "@" not in email or len(password) < 8:
+                    return self.send_json(400, {"detail": "Use um e-mail válido e senha com pelo menos 8 caracteres."})
+                if path.endswith("register"):
+                    salt = os.urandom(32)
+                    try:
+                        with db() as conn:
+                            cursor = conn.execute("INSERT INTO users(email,password_hash,salt,created_at) VALUES(?,?,?,?)",
+                                                  (email, hash_password(password, salt), salt.hex(), now_iso()))
+                            user_id = cursor.lastrowid
+                    except sqlite3.IntegrityError:
+                        return self.send_json(400, {"detail": "E-mail já cadastrado."})
+                else:
+                    with db() as conn:
+                        row = conn.execute("SELECT * FROM users WHERE email=?", (email,)).fetchone()
+                    if not row or not hmac.compare_digest(hash_password(password, bytes.fromhex(row["salt"])), row["password_hash"]):
+                        return self.send_json(401, {"detail": "E-mail ou senha incorretos."})
+                    user_id = row["id"]
+                return self.send_json(200, {"token": make_token(user_id, email), "user_id": user_id, "email": email})
+
+            user = self.require_user()
+            if not user: return
+            user_id = user["user_id"]
+            if path == "/api/config":
+                current = get_config(user_id)
+                if not body.get("telegram_token"):
+                    body["telegram_token"] = current.get("telegram_token", "")
+                return self.send_json(200, public_config(save_config(user_id, body)))
+            if path == "/api/monitor/start":
+                if _running.get(user_id):
+                    return self.send_json(400, {"detail": "Monitor já está rodando."})
+                thread = threading.Thread(target=worker, args=(user_id,), daemon=True)
+                _workers[user_id] = thread; thread.start()
+                return self.send_json(200, {"message": "Monitor iniciado."})
+            if path == "/api/monitor/stop":
+                _running[user_id] = False
+                return self.send_json(200, {"message": "Monitor parado."})
+            if path == "/api/telegram/test":
+                config = get_config(user_id)
+                if not config.get("telegram_token") or not config.get("telegram_chat_id"):
+                    return self.send_json(400, {"detail": "Configure token e chat ID do Telegram primeiro."})
+                send_telegram(config, "IQ.NEXUS Market: teste de alerta recebido com sucesso.")
+                return self.send_json(200, {"message": "Mensagem de teste enviada."})
+            return self.send_json(404, {"detail": "Rota não encontrada"})
+        except Exception as exc:
+            return self.send_json(400, {"detail": str(exc)})
+
+
+def main() -> None:
+    init_db()
+    port = int(os.environ.get("PORT", "8000"))
+    print(f"IQ.NEXUS Market em http://0.0.0.0:{port} (análise + simulação)")
+    ThreadingHTTPServer(("0.0.0.0", port), Handler).serve_forever()
+
+
+if __name__ == "__main__":
+    main()
