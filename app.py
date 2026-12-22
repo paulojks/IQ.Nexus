@@ -47,14 +47,82 @@ def now_iso() -> str:
     return datetime.now(timezone.utc).isoformat()
 
 
-def db() -> sqlite3.Connection:
-    conn = sqlite3.connect(DB_PATH)
-    conn.row_factory = sqlite3.Row
-    return conn
+DATABASE_URL = os.environ.get("DATABASE_URL", "").strip()
+USE_POSTGRES = DATABASE_URL.startswith(("postgres://", "postgresql://"))
+
+
+class _Cursor:
+    def __init__(self, cursor, lastrowid=None):
+        self._cursor = cursor
+        self.lastrowid = lastrowid
+        self.rowcount = cursor.rowcount
+
+    def fetchone(self):
+        return self._cursor.fetchone()
+
+    def fetchall(self):
+        return self._cursor.fetchall()
+
+    def __iter__(self):
+        return iter(self._cursor.fetchall())
+
+
+class _Connection:
+    """Mesma interface para SQLite (local) e Postgres (DATABASE_URL, persistente)."""
+
+    def __init__(self):
+        if USE_POSTGRES:
+            import psycopg
+            from psycopg.rows import dict_row
+            self._conn = psycopg.connect(DATABASE_URL, row_factory=dict_row, autocommit=False)
+        else:
+            DB_PATH.parent.mkdir(parents=True, exist_ok=True)
+            self._conn = sqlite3.connect(DB_PATH)
+            self._conn.row_factory = sqlite3.Row
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, exc_type, exc, tb):
+        try:
+            if exc_type:
+                self._conn.rollback()
+            else:
+                self._conn.commit()
+        finally:
+            self._conn.close()
+        return False
+
+    def execute(self, sql: str, params=()):
+        if USE_POSTGRES:
+            sql_pg = sql.replace("?", "%s")
+            sql_pg = sql_pg.replace("INSERT OR REPLACE INTO user_config(user_id, config_json) VALUES(%s,%s)",
+                                    "INSERT INTO user_config(user_id, config_json) VALUES(%s,%s) "
+                                    "ON CONFLICT (user_id) DO UPDATE SET config_json=EXCLUDED.config_json")
+            cursor = self._conn.cursor()
+            if sql_pg.lstrip().upper().startswith("INSERT INTO USERS") or \
+               sql_pg.lstrip().upper().startswith("INSERT INTO PAPER_OPERATIONS"):
+                cursor.execute(sql_pg + " RETURNING id", params)
+                row = cursor.fetchone()
+                return _Cursor(cursor, lastrowid=row["id"] if row else None)
+            cursor.execute(sql_pg, params)
+            return _Cursor(cursor)
+        return self._conn.execute(sql, params)
+
+    def executescript(self, script: str):
+        if USE_POSTGRES:
+            script = script.replace("INTEGER PRIMARY KEY AUTOINCREMENT", "SERIAL PRIMARY KEY")
+            with self._conn.cursor() as cursor:
+                cursor.execute(script)
+        else:
+            self._conn.executescript(script)
+
+
+def db() -> _Connection:
+    return _Connection()
 
 
 def init_db() -> None:
-    DB_PATH.parent.mkdir(parents=True, exist_ok=True)
     with db() as conn:
         conn.executescript("""
         CREATE TABLE IF NOT EXISTS users (
@@ -87,9 +155,12 @@ def init_db() -> None:
             FOREIGN KEY(user_id) REFERENCES users(id)
         );
         """)
-        columns = [r[1] for r in conn.execute("PRAGMA table_info(users)")]
-        if "is_admin" not in columns:
-            conn.execute("ALTER TABLE users ADD COLUMN is_admin INTEGER NOT NULL DEFAULT 0")
+        if USE_POSTGRES:
+            conn.execute("ALTER TABLE users ADD COLUMN IF NOT EXISTS is_admin INTEGER NOT NULL DEFAULT 0")
+        else:
+            columns = [r[1] for r in conn.execute("PRAGMA table_info(users)")]
+            if "is_admin" not in columns:
+                conn.execute("ALTER TABLE users ADD COLUMN is_admin INTEGER NOT NULL DEFAULT 0")
         admin_email = os.environ.get("ADMIN_EMAIL", "").strip().lower()
         if admin_email:
             conn.execute("UPDATE users SET is_admin=1 WHERE email=?", (admin_email,))
@@ -348,13 +419,15 @@ class Handler(BaseHTTPRequestHandler):
                     salt = os.urandom(32)
                     try:
                         with db() as conn:
-                            first_user = conn.execute("SELECT COUNT(*) FROM users").fetchone()[0] == 0
+                            first_user = conn.execute("SELECT COUNT(*) AS cnt FROM users").fetchone()["cnt"] == 0
                             is_admin = 1 if first_user or email == os.environ.get("ADMIN_EMAIL", "").strip().lower() else 0
                             cursor = conn.execute("INSERT INTO users(email,password_hash,salt,created_at,is_admin) VALUES(?,?,?,?,?)",
                                                   (email, hash_password(password, salt), salt.hex(), now_iso(), is_admin))
                             user_id = cursor.lastrowid
-                    except sqlite3.IntegrityError:
-                        return self.send_json(400, {"detail": "E-mail já cadastrado."})
+                    except Exception as exc:
+                        if "unique" in str(exc).lower() or "integrity" in type(exc).__name__.lower():
+                            return self.send_json(400, {"detail": "E-mail já cadastrado."})
+                        raise
                 else:
                     with db() as conn:
                         row = conn.execute("SELECT * FROM users WHERE email=?", (email,)).fetchone()
