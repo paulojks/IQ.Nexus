@@ -261,6 +261,18 @@ class Handler(BaseHTTPRequestHandler):
             self.send_json(401, {"detail": "Sessão expirada. Faça login novamente."})
         return user
 
+    def do_HEAD(self):
+        # Monitores de uptime (UptimeRobot etc.) usam HEAD; responder como o GET, sem corpo.
+        if urllib.parse.urlparse(self.path).path in ("/", "/index.html", "/api/health"):
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json; charset=utf-8")
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+        else:
+            self.send_response(404)
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+
     def do_GET(self):
         parsed = urllib.parse.urlparse(self.path)
         path, query = parsed.path, urllib.parse.parse_qs(parsed.query)
