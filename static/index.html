@@ -14,7 +14,10 @@ button.secondary{background:#22314f;color:var(--text)}button.danger{background:v
 .big{font-size:34px;font-weight:900}.muted{color:var(--muted)}.green{color:var(--green)}.red{color:var(--red)}.yellow{color:var(--accent)}
 table{width:100%;border-collapse:collapse;font-size:14px}th,td{text-align:left;padding:9px;border-bottom:1px solid var(--line)}
 pre{white-space:pre-wrap;max-height:300px;overflow:auto;background:#080e1a;padding:14px;border-radius:10px;color:#c8d5ef}
-.hidden{display:none}canvas{width:100%;height:260px;background:#080e1a;border-radius:12px}
+.hidden{display:none}
+.tabs{display:flex;gap:8px;margin-bottom:16px;flex-wrap:wrap}
+.tab{background:#16213a;color:var(--muted);border:1px solid var(--line);margin:0}
+.tab.active{background:var(--accent);color:#111;border-color:var(--accent)}canvas{width:100%;height:260px;background:#080e1a;border-radius:12px}
 </style></head><body>
 <header><h1>IQ.NEXUS <span class="yellow">Market</span></h1><span><span class="muted" id="whoami"></span> <span class="badge">SINAIS · OPERAÇÃO MANUAL</span> <button class="secondary hidden" id="logoutBtn" onclick="logout()">Sair</button></span></header>
 <main>
@@ -23,6 +26,12 @@ pre{white-space:pre-wrap;max-height:300px;overflow:auto;background:#080e1a;paddi
 <button onclick="auth('login')">Entrar</button><button class="secondary" onclick="auth('register')">Criar conta</button><p id="authMsg"></p></section>
 
 <section id="app" class="hidden">
+<nav class="tabs">
+<button class="tab active" id="tabBtn-dashboard" onclick="showTab('dashboard')">📊 Dashboard</button>
+<button class="tab" id="tabBtn-monitor" onclick="showTab('monitor')">📡 Monitor de sinais</button>
+<button class="tab hidden" id="tabBtn-admin" onclick="showTab('admin')">🛠️ Administração</button>
+</nav>
+<div id="tab-dashboard">
 <div class="grid">
 <div class="card"><div class="muted">Ativo</div><select id="asset"></select><label>Timeframe</label><select id="timeframe"><option>1m</option><option selected>5m</option><option>15m</option><option>30m</option><option>1h</option><option>4h</option><option>1d</option></select><button onclick="analyze()">Analisar agora</button></div>
 <div class="card"><div class="muted">Preço</div><div class="big" id="price">—</div><div id="direction" class="muted">Aguardando análise</div></div>
@@ -31,6 +40,8 @@ pre{white-space:pre-wrap;max-height:300px;overflow:auto;background:#080e1a;paddi
 </div>
 <div class="card" id="signalCard"><h2>Sinal atual</h2><div id="signalBody" class="muted">Analise um ativo para ver o sinal. Com o monitor ligado, os sinais fortes são registrados e enviados ao Telegram automaticamente.</div></div>
 <div class="card"><h2>Gráfico e indicadores</h2><canvas id="chart" width="1100" height="260"></canvas><div id="indicators" class="muted"></div><ul id="reasons"></ul></div>
+</div>
+<div id="tab-monitor" class="hidden">
 <div class="card"><h2>Monitor de sinais</h2><p class="muted">Vigia os ativos, e quando o score atinge o mínimo, gera o sinal, registra no histórico e avisa no Telegram. Você opera manualmente na plataforma que quiser — o painel não executa ordens.</p>
 <label>Ativos monitorados (separados por vírgula)</label><input id="assets"><label>Intervalo em segundos</label><input id="interval" type="number" min="30">
 <label>Validade do sinal em minutos</label><input id="simMinutes" type="number" min="1"><label>Score mínimo (3 a 7)</label><input id="minScore" type="number" min="3" max="7">
@@ -38,7 +49,10 @@ pre{white-space:pre-wrap;max-height:300px;overflow:auto;background:#080e1a;paddi
 <button onclick="saveConfig()">Salvar configurações</button><button onclick="monitor('start')">Iniciar monitor</button><button class="danger" onclick="monitor('stop')">Parar</button><button class="secondary" onclick="testTelegram()">Testar Telegram</button>
 <p id="monitorState" class="muted"></p><pre id="logs"></pre></div>
 <div class="card"><h2>Histórico de sinais</h2><p class="muted">Cada sinal é conferido após a validade para medir a assertividade com transparência.</p><table><thead><tr><th>#</th><th>Ativo</th><th>Direção</th><th>Entrada</th><th>Saída</th><th>Variação</th><th>Resultado</th></tr></thead><tbody id="ops"></tbody></table></div>
-<div class="card hidden" id="adminCard"><h2>Administração</h2><p class="muted">Você é o ADM deste painel. Gerencie quem também tem acesso de administrador.</p><table><thead><tr><th>#</th><th>E-mail</th><th>Sinais</th><th>ADM</th><th></th></tr></thead><tbody id="adminUsers"></tbody></table></div>
+</div>
+<div id="tab-admin" class="hidden">
+<div class="card" id="adminCard"><h2>Administração</h2><p class="muted">Você é o ADM deste painel. Gerencie quem também tem acesso de administrador.</p><table><thead><tr><th>#</th><th>E-mail</th><th>Sinais</th><th>ADM</th><th></th></tr></thead><tbody id="adminUsers"></tbody></table></div>
+</div>
 <p class="muted">⚠️ Os sinais são gerados automaticamente por indicadores técnicos (RSI, MACD, Bollinger, EMAs) a partir de dados públicos, que podem atrasar ou divergir da cotação da sua plataforma. Não há garantia de resultado. Opere por sua conta e risco, com gestão de banca.</p>
 </section></main>
 <script>
@@ -46,6 +60,7 @@ let token=localStorage.getItem('iqnexus_token')||'';
 const $=id=>document.getElementById(id);
 async function req(method,path,body){const r=await fetch(path,{method,headers:{'Content-Type':'application/json',...(token?{Authorization:'Bearer '+token}:{})},body:body?JSON.stringify(body):undefined});const d=await r.json();if(!r.ok)throw new Error(d.detail||'Erro');return d}
 async function auth(kind){try{const d=await req('POST','/api/auth/'+kind,{email:$('email').value,password:$('password').value});token=d.token;localStorage.setItem('iqnexus_token',token);boot()}catch(e){$('authMsg').textContent=e.message}}
+function showTab(name){['dashboard','monitor','admin'].forEach(t=>{$('tab-'+t).classList.toggle('hidden',t!==name);$('tabBtn-'+t).classList.toggle('active',t===name)})}
 function logout(){token='';localStorage.removeItem('iqnexus_token');location.reload()}
 async function boot(){try{const me=await req('GET','/api/me');$('whoami').textContent=me.email+(me.is_admin?' · ADM':'');$('logoutBtn').classList.remove('hidden')}catch(e){logout();return}const h=await req('GET','/api/health');$('asset').innerHTML=h.assets.map(a=>`<option ${a==='EURUSD'?'selected':''}>${a}</option>`).join('');$('auth').classList.add('hidden');$('app').classList.remove('hidden');await loadConfig();await loadAdmin();await analyze();await refresh();setInterval(refresh,15000)}
 async function loadConfig(){const c=await req('GET','/api/config');$('assets').value=c.assets.join(',');$('timeframe').value=c.timeframe;$('interval').value=c.interval_seconds;$('simMinutes').value=c.simulation_minutes;$('minScore').value=c.min_score;$('tgChat').value=c.telegram_chat_id||'';$('tgToken').placeholder=c.telegram_token_set?'Token já salvo — vazio mantém':'Opcional'}
@@ -55,7 +70,7 @@ function renderSignal(a){const ok=a.direction!=='NEUTRO';const cor=a.direction==
 async function saveConfig(){await req('POST','/api/config',{assets:$('assets').value.split(',').map(s=>s.trim()).filter(Boolean),timeframe:$('timeframe').value,interval_seconds:+$('interval').value,simulation_minutes:+$('simMinutes').value,min_score:+$('minScore').value,telegram_token:$('tgToken').value,telegram_chat_id:$('tgChat').value});$('tgToken').value='';alert('Configurações salvas')}
 async function monitor(action){await saveConfig();const d=await req('POST','/api/monitor/'+action,{});alert(d.message);refresh()}
 async function testTelegram(){try{await saveConfig();alert((await req('POST','/api/telegram/test',{})).message)}catch(e){alert(e.message)}}
-async function loadAdmin(){try{const me=await req('GET','/api/me');if(!me.is_admin)return;$('adminCard').classList.remove('hidden');const users=await req('GET','/api/admin/users');$('adminUsers').innerHTML=users.map(u=>`<tr><td>${u.user_id}</td><td>${u.email}</td><td>${u.operations}</td><td>${u.is_admin?'Sim':'Não'}</td><td><button class="secondary" onclick="promote(${u.user_id},${!u.is_admin})">${u.is_admin?'Remover ADM':'Tornar ADM'}</button></td></tr>`).join('')}catch(e){}}
+async function loadAdmin(){try{const me=await req('GET','/api/me');if(!me.is_admin)return;$('tabBtn-admin').classList.remove('hidden');const users=await req('GET','/api/admin/users');$('adminUsers').innerHTML=users.map(u=>`<tr><td>${u.user_id}</td><td>${u.email}</td><td>${u.operations}</td><td>${u.is_admin?'Sim':'Não'}</td><td><button class="secondary" onclick="promote(${u.user_id},${!u.is_admin})">${u.is_admin?'Remover ADM':'Tornar ADM'}</button></td></tr>`).join('')}catch(e){}}
 async function promote(id,isAdmin){try{await req('POST','/api/admin/promote',{user_id:id,is_admin:isAdmin});loadAdmin()}catch(e){alert(e.message)}}
 async function refresh(){if(!token)return;try{const s=await req('GET','/api/monitor/status');$('monitorState').textContent=s.running?'Monitor rodando':'Monitor parado';$('logs').textContent=s.logs.join('\n');const st=await req('GET','/api/operations/stats');$('stats').textContent=st.winrate+'%';$('statsDetail').textContent=`${st.wins} acertos · ${st.losses} erros · ${st.open} em validade · ${st.total} sinais`;const ops=await req('GET','/api/operations');$('ops').innerHTML=ops.map(o=>`<tr><td>${o.id}</td><td>${o.asset} ${o.timeframe}</td><td>${o.direction}</td><td>${o.entry_price}</td><td>${o.exit_price??'—'}</td><td>${o.change_percent==null?'—':o.change_percent.toFixed(4)+'%'}</td><td>${o.result==='win'?'✅ acerto':o.result==='loss'?'❌ erro':'⏳ em validade'}</td></tr>`).join('')}catch(e){}}
 if(token)boot().catch(()=>{token='';localStorage.removeItem('iqnexus_token')});
