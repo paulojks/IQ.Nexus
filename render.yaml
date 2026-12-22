@@ -9,3 +9,5 @@ services:
     envVars:
       - key: APP_SECRET
         generateValue: true
+      - key: ADMIN_EMAIL
+        sync: false
