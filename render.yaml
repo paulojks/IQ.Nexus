@@ -1,16 +1,11 @@
 services:
   - type: web
-    name: iqbot-api
+    name: iq-nexus-market
     runtime: python
-    rootDir: backend
-    buildCommand: pip install -r requirements.txt
-    startCommand: uvicorn main:app --host 0.0.0.0 --port $PORT
+    plan: free
+    buildCommand: python -m py_compile app.py market.py
+    startCommand: python app.py
+    healthCheckPath: /api/health
     envVars:
-      - key: JWT_SECRET
+      - key: APP_SECRET
         generateValue: true
-      - key: DB_PATH
-        value: /opt/render/project/src/database.db
-    disk:
-      name: iqbot-db
-      mountPath: /opt/render/project/src
-      sizeGB: 1
