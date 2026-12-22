@@ -17,8 +17,6 @@ class IndicatorsTest(unittest.TestCase):
         self.assertGreater(macd(values)[2], 0)
         # forex: reversão à média — alta esticada vira sinal de VENDA
         result = analyze("EURUSD", "5m", candles(values))
-        self.assertIn(result.direction, ("COMPRA", "NEUTRO"))
-        result = analyze("BTCUSD", "5m", candles(values))
         self.assertIn(result.direction, ("VENDA", "NEUTRO"))
         # cripto: segue tendência
         result = analyze("BTCUSD", "5m", candles(values))
