@@ -11,3 +11,5 @@ services:
         generateValue: true
       - key: ADMIN_EMAIL
         sync: false
+      - key: TWELVEDATA_API_KEY
+        sync: false

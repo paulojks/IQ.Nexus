@@ -6,6 +6,7 @@ only reads market data. It never connects to a broker and never places orders.
 from __future__ import annotations
 
 import json
+import os
 import math
 import time
 import urllib.parse
@@ -38,6 +39,7 @@ TIMEFRAMES = {
 }
 
 _cache: dict[tuple[str, str], tuple[float, list[dict]]] = {}
+_sources: dict[tuple[str, str], str] = {}
 CACHE_SECONDS = 45
 
 
@@ -61,6 +63,7 @@ class Analysis:
     confidence: str
     reasons: list[str]
     candles: list[dict]
+    source: str = "Yahoo Finance"
 
     def public(self) -> dict:
         data = self.__dict__.copy()
@@ -122,6 +125,51 @@ def aggregate(candles: list[dict], factor: int) -> list[dict]:
     return out
 
 
+COINBASE_PRODUCTS = {"BTCUSD": "BTC-USD", "ETHUSD": "ETH-USD"}
+COINBASE_GRANULARITY = {"1m": (60, 1), "5m": (300, 1), "15m": (900, 1), "30m": (900, 2),
+                        "1h": (3600, 1), "4h": (3600, 4), "1d": (86400, 1)}
+TWELVEDATA_SYMBOLS = {"EURUSD": "EUR/USD", "GBPUSD": "GBP/USD", "USDJPY": "USD/JPY",
+                      "AUDUSD": "AUD/USD", "USDCAD": "USD/CAD", "USDCHF": "USD/CHF",
+                      "NZDUSD": "NZD/USD", "EURGBP": "EUR/GBP", "XAUUSD": "XAU/USD",
+                      "BTCUSD": "BTC/USD", "ETHUSD": "ETH/USD"}
+TWELVEDATA_INTERVALS = {"1m": "1min", "5m": "5min", "15m": "15min", "30m": "30min",
+                        "1h": "1h", "4h": "4h", "1d": "1day"}
+
+
+def _get_json(url: str):
+    request = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0 IQ-NEXUS-Market/1.0", "Accept": "application/json"})
+    with urllib.request.urlopen(request, timeout=20) as response:
+        return json.load(response)
+
+
+def fetch_coinbase(asset: str, timeframe: str) -> list[dict]:
+    """Candles públicos em tempo real da Coinbase Exchange (cripto, sem chave)."""
+    granularity, factor = COINBASE_GRANULARITY[timeframe]
+    product = COINBASE_PRODUCTS[asset]
+    rows = _get_json(f"https://api.exchange.coinbase.com/products/{product}/candles?granularity={granularity}")
+    candles = [{"time": int(r[0]), "open": float(r[3]), "high": float(r[2]), "low": float(r[1]),
+                "close": float(r[4]), "volume": float(r[5])} for r in reversed(rows)]
+    return aggregate(candles, factor) if factor > 1 else candles
+
+
+def fetch_twelvedata(asset: str, timeframe: str, api_key: str) -> list[dict]:
+    """Candles da Twelve Data (forex/ouro/cripto) usando a chave do usuário."""
+    symbol = urllib.parse.quote(TWELVEDATA_SYMBOLS[asset], safe="")
+    url = (f"https://api.twelvedata.com/time_series?symbol={symbol}"
+           f"&interval={TWELVEDATA_INTERVALS[timeframe]}&outputsize=300&timezone=UTC&apikey={api_key}")
+    payload = _get_json(url)
+    if payload.get("status") != "ok" or not payload.get("values"):
+        raise RuntimeError(f"Twelve Data: {payload.get('message', 'sem dados')}")
+    from datetime import datetime, timezone
+    candles = []
+    for row in reversed(payload["values"]):
+        ts = int(datetime.strptime(row["datetime"], "%Y-%m-%d %H:%M:%S").replace(tzinfo=timezone.utc).timestamp())             if " " in row["datetime"] else int(datetime.strptime(row["datetime"], "%Y-%m-%d").replace(tzinfo=timezone.utc).timestamp())
+        candles.append({"time": ts, "open": float(row["open"]), "high": float(row["high"]),
+                        "low": float(row["low"]), "close": float(row["close"]),
+                        "volume": float(row.get("volume") or 0)})
+    return candles
+
+
 def fetch_candles(asset: str, timeframe: str, *, force: bool = False) -> list[dict]:
     asset = asset.upper().replace("/", "")
     if asset not in YAHOO_SYMBOLS:
@@ -133,6 +181,22 @@ def fetch_candles(asset: str, timeframe: str, *, force: bool = False) -> list[di
     if cached and not force and time.time() - cached[0] < CACHE_SECONDS:
         return cached[1]
 
+    # Fontes em tempo real primeiro; Yahoo como reserva.
+    api_key = os.environ.get("TWELVEDATA_API_KEY", "").strip()
+    attempts = []
+    if asset in COINBASE_PRODUCTS:
+        attempts.append(("Coinbase", lambda: fetch_coinbase(asset, timeframe)))
+    if api_key:
+        attempts.append(("Twelve Data", lambda: fetch_twelvedata(asset, timeframe, api_key)))
+    for source_name, loader in attempts:
+        try:
+            candles = loader()
+            if len(candles) >= 35:
+                _cache[key] = (time.time(), candles)
+                _sources[key] = source_name
+                return candles
+        except Exception:
+            continue
     interval, range_, _seconds = TIMEFRAMES[timeframe]
     symbol = urllib.parse.quote(YAHOO_SYMBOLS[asset], safe="")
     url = f"https://query1.finance.yahoo.com/v8/finance/chart/{symbol}?interval={interval}&range={range_}&includePrePost=false"
@@ -151,6 +215,7 @@ def fetch_candles(asset: str, timeframe: str, *, force: bool = False) -> list[di
     if len(candles) < 35:
         raise RuntimeError(f"Dados insuficientes para {asset} {timeframe}: {len(candles)} candles")
     _cache[key] = (time.time(), candles)
+    _sources[key] = "Yahoo Finance"
     return candles
 
 
@@ -197,6 +262,7 @@ def analyze(asset: str, timeframe: str = "5m", candles: list[dict] | None = None
         bollinger_upper=upper, bollinger_middle=middle, bollinger_lower=lower,
         ema_fast=ema_fast, ema_slow=ema_slow, score=score, direction=direction,
         confidence=confidence, reasons=reasons, candles=candles,
+        source=_sources.get((asset.upper(), timeframe), "Yahoo Finance"),
     )
 
 
