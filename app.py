@@ -1,4 +1,4 @@
-"""IQ.NEXUS Market — painel de análise e simulação (paper trading).
+"""IQ.NEXUS Market — painel de sinais para operação manual.
 
 Somente biblioteca padrão do Python. Lê dados públicos, calcula indicadores,
 registra sinais simulados e pode avisar no Telegram. Não conecta em corretora
@@ -248,19 +248,19 @@ def settle_due(user_id: int) -> None:
             candles = fetch_candles(row["asset"], row["timeframe"], force=True)
             exit_price = candles[-1]["close"]
             change = (exit_price / row["entry_price"] - 1) * 100
-            won = change > 0 if row["direction"] == "CALL" else change < 0
+            won = change > 0 if row["direction"] in ("CALL", "COMPRA") else change < 0
             result = "win" if won else "loss" if change != 0 else "draw"
             with db() as conn:
                 conn.execute("UPDATE paper_operations SET exit_price=?, result=?, change_percent=? WHERE id=?",
                              (exit_price, result, change, row["id"]))
             add_log(user_id, f"Simulação #{row['id']} {row['asset']} {row['direction']}: {result} ({change:+.4f}%)")
         except Exception as exc:
-            add_log(user_id, f"Erro ao liquidar simulação #{row['id']}: {exc}")
+            add_log(user_id, f"Erro ao conferir sinal #{row['id']}: {exc}")
 
 
 def worker(user_id: int) -> None:
     _running[user_id] = True
-    add_log(user_id, "Monitor iniciado (somente análise e simulação)")
+    add_log(user_id, "Monitor de sinais iniciado")
     last_signal: dict[str, float] = {}
     try:
         while _running.get(user_id):
@@ -285,9 +285,14 @@ def worker(user_id: int) -> None:
                                  entry.isoformat(), datetime.fromtimestamp(exit_at, timezone.utc).isoformat(), json.dumps(analysis.reasons)),
                             )
                             op_id = cursor.lastrowid
-                        message = (f"IQ.NEXUS Market — sinal simulado #{op_id}\n{asset} {config['timeframe']} | {analysis.direction} | score {analysis.score:+d}\n"
-                                   f"Preço: {analysis.price:.5f} | RSI {analysis.rsi:.1f}\n" + "\n".join("• " + r for r in analysis.reasons) +
-                                   "\nSomente simulação. Não é recomendação de investimento.")
+                        arrow = "🟢" if analysis.direction == "COMPRA" else "🔴"
+                        message = (f"{arrow} IQ.NEXUS — SINAL #{op_id}\n"
+                                   f"Ativo: {asset} | Timeframe: {config['timeframe']}\n"
+                                   f"Direção: {analysis.direction} | Força: {analysis.confidence} (score {analysis.score:+d})\n"
+                                   f"Preço de referência: {analysis.price:.5f}\n"
+                                   f"Validade: {config['simulation_minutes']} min\n"
+                                   f"RSI {analysis.rsi:.1f}\n" + "\n".join("• " + r for r in analysis.reasons) +
+                                   "\n⚠️ Sinal gerado por indicadores. Opere por sua conta e risco; não há garantia de resultado.")
                         add_log(user_id, message.replace("\n", " | "))
                         try:
                             send_telegram(config, message)
@@ -355,7 +360,7 @@ class Handler(BaseHTTPRequestHandler):
                 self.send_header("Content-Length", str(len(body)))
                 self.end_headers(); self.wfile.write(body); return
             if path == "/api/health":
-                return self.send_json(200, {"status": "healthy", "mode": "analysis-and-paper-trading", "assets": supported_assets()})
+                return self.send_json(200, {"status": "healthy", "mode": "signals-for-manual-trading", "assets": supported_assets()})
             user = self.require_user()
             if not user: return
             user_id = user["user_id"]
@@ -483,7 +488,7 @@ class Handler(BaseHTTPRequestHandler):
 def main() -> None:
     init_db()
     port = int(os.environ.get("PORT", "8000"))
-    print(f"IQ.NEXUS Market em http://0.0.0.0:{port} (análise + simulação)")
+    print(f"IQ.NEXUS Market em http://0.0.0.0:{port} (sinais para operação manual)")
     ThreadingHTTPServer(("0.0.0.0", port), Handler).serve_forever()
 
 

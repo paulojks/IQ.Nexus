@@ -254,7 +254,7 @@ def analyze(asset: str, timeframe: str = "5m", candles: list[dict] | None = None
     elif price <= lower:
         score += 1; reasons.append("Preço na banda inferior de Bollinger (esticado)")
 
-    direction = "CALL" if score >= 3 else "PUT" if score <= -3 else "NEUTRO"
+    direction = "COMPRA" if score >= 3 else "VENDA" if score <= -3 else "NEUTRO"
     confidence = "alta" if abs(score) >= 5 else "média" if abs(score) >= 3 else "baixa"
     return Analysis(
         asset=asset.upper(), timeframe=timeframe, price=price, candle_time=candles[-1]["time"],
