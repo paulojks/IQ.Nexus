@@ -67,6 +67,9 @@ class Analysis:
     reasons: list[str]
     candles: list[dict]
     source: str = "Yahoo Finance"
+    adx: float = 0.0
+    trend: str = "lateral"
+    confluence: str = ""
 
     def public(self) -> dict:
         data = self.__dict__.copy()
@@ -107,6 +110,63 @@ def macd(values: list[float]) -> tuple[float, float, float]:
     line = [a - b for a, b in zip(fast, slow)]
     signal = ema(line, 9)
     return line[-1], signal[-1], line[-1] - signal[-1]
+
+
+def adx(candles: list[dict], period: int = 14) -> float:
+    """ADX clássico (Wilder): força da tendência, 0-100. Abaixo de ~18, lateral."""
+    if len(candles) < period * 2 + 1:
+        return 0.0
+    trs, plus_dm, minus_dm = [], [], []
+    for prev, cur in zip(candles[:-1], candles[1:]):
+        trs.append(max(cur["high"] - cur["low"],
+                       abs(cur["high"] - prev["close"]),
+                       abs(cur["low"] - prev["close"])))
+        up = cur["high"] - prev["high"]
+        down = prev["low"] - cur["low"]
+        plus_dm.append(up if up > down and up > 0 else 0.0)
+        minus_dm.append(down if down > up and down > 0 else 0.0)
+
+    def wilder(values: list[float]) -> list[float]:
+        out = [sum(values[:period])]
+        for v in values[period:]:
+            out.append(out[-1] - out[-1] / period + v)
+        return out
+
+    tr_s, plus_s, minus_s = wilder(trs), wilder(plus_dm), wilder(minus_dm)
+    dx = []
+    for tr, plus, minus in zip(tr_s, plus_s, minus_s):
+        if tr == 0:
+            dx.append(0.0)
+            continue
+        plus_di, minus_di = 100 * plus / tr, 100 * minus / tr
+        total = plus_di + minus_di
+        dx.append(100 * abs(plus_di - minus_di) / total if total else 0.0)
+    if len(dx) < period:
+        return dx[-1] if dx else 0.0
+    value = mean(dx[:period])
+    for v in dx[period:]:
+        value = (value * (period - 1) + v) / period
+    return value
+
+
+# Quantos candles do timeframe atual formam o timeframe maior de referência
+HIGHER_FACTOR = {"1m": 5, "5m": 12, "15m": 4, "30m": 4, "1h": 4, "4h": 6, "1d": 5}
+HIGHER_LABEL = {"1m": "5m", "5m": "1h", "15m": "1h", "30m": "2h", "1h": "4h", "4h": "1d", "1d": "1sem"}
+
+
+def higher_trend(candles: list[dict], timeframe: str) -> str:
+    """Tendência do timeframe maior, agregando os próprios candles."""
+    factor = HIGHER_FACTOR.get(timeframe, 4)
+    higher = aggregate(candles, factor)
+    if len(higher) < 25:
+        return "indefinida"
+    closes = [c["close"] for c in higher]
+    fast, slow = ema(closes, 9)[-1], ema(closes, 21)[-1]
+    if fast > slow and closes[-1] > slow:
+        return "alta"
+    if fast < slow and closes[-1] < slow:
+        return "baixa"
+    return "lateral"
 
 
 def bollinger(values: list[float], period: int = 20, deviations: float = 2) -> tuple[float, float, float]:
@@ -223,7 +283,8 @@ def fetch_candles(asset: str, timeframe: str, *, force: bool = False) -> list[di
     return candles
 
 
-def analyze(asset: str, timeframe: str = "5m", candles: list[dict] | None = None) -> Analysis:
+def analyze(asset: str, timeframe: str = "5m", candles: list[dict] | None = None,
+            use_filters: bool = True) -> Analysis:
     candles = candles or fetch_candles(asset, timeframe)
     closes = [c["close"] for c in candles]
     price = closes[-1]
@@ -259,6 +320,28 @@ def analyze(asset: str, timeframe: str = "5m", candles: list[dict] | None = None
         score += 1; reasons.append("Preço na banda inferior de Bollinger (esticado)")
 
     direction = "COMPRA" if score >= 3 else "VENDA" if score <= -3 else "NEUTRO"
+    adx_value = adx(candles)
+    ema50 = ema(closes, 50)[-1] if len(closes) >= 50 else middle
+    trend = "alta" if price > ema50 else "baixa" if price < ema50 else "lateral"
+    confluence = higher_trend(candles, timeframe)
+    if use_filters and direction != "NEUTRO":
+        label = HIGHER_LABEL.get(timeframe, "maior")
+        blocked = None
+        if adx_value < float(os.environ.get('ADX_MIN', '18')):
+            blocked = f"ADX {adx_value:.0f}: mercado lateral, sinal filtrado"
+        elif direction == "COMPRA" and confluence == "baixa":
+            blocked = f"Timeframe {label} em baixa: compra contra a tendência maior, sinal filtrado"
+        elif direction == "VENDA" and confluence == "alta":
+            blocked = f"Timeframe {label} em alta: venda contra a tendência maior, sinal filtrado"
+        elif direction == "COMPRA" and trend == "baixa":
+            blocked = "Preço abaixo da EMA 50: compra contra a tendência, sinal filtrado"
+        elif direction == "VENDA" and trend == "alta":
+            blocked = "Preço acima da EMA 50: venda contra a tendência, sinal filtrado"
+        if blocked:
+            reasons.append(blocked)
+            direction = "NEUTRO"
+        else:
+            reasons.append(f"Confluência: {label} em {confluence}, ADX {adx_value:.0f} (tendência presente)")
     confidence = "alta" if abs(score) >= 5 else "média" if abs(score) >= 3 else "baixa"
     return Analysis(
         asset=asset.upper(), timeframe=timeframe, price=price, candle_time=candles[-1]["time"],
@@ -267,6 +350,7 @@ def analyze(asset: str, timeframe: str = "5m", candles: list[dict] | None = None
         ema_fast=ema_fast, ema_slow=ema_slow, score=score, direction=direction,
         confidence=confidence, reasons=reasons, candles=candles,
         source=_sources.get((asset.upper(), timeframe), "Yahoo Finance"),
+        adx=adx_value, trend=trend, confluence=confluence,
     )
 
 
