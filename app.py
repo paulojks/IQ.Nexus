@@ -132,7 +132,8 @@ def init_db() -> None:
             password_hash TEXT NOT NULL,
             salt TEXT NOT NULL,
             created_at TEXT NOT NULL,
-            is_admin INTEGER NOT NULL DEFAULT 0
+            is_admin INTEGER NOT NULL DEFAULT 0,
+            status TEXT NOT NULL DEFAULT 'approved'
         );
         CREATE TABLE IF NOT EXISTS user_config (
             user_id INTEGER PRIMARY KEY,
@@ -158,13 +159,16 @@ def init_db() -> None:
         """)
         if USE_POSTGRES:
             conn.execute("ALTER TABLE users ADD COLUMN IF NOT EXISTS is_admin INTEGER NOT NULL DEFAULT 0")
+            conn.execute("ALTER TABLE users ADD COLUMN IF NOT EXISTS status TEXT NOT NULL DEFAULT 'approved'")
         else:
             columns = [r[1] for r in conn.execute("PRAGMA table_info(users)")]
             if "is_admin" not in columns:
                 conn.execute("ALTER TABLE users ADD COLUMN is_admin INTEGER NOT NULL DEFAULT 0")
+            if "status" not in columns:
+                conn.execute("ALTER TABLE users ADD COLUMN status TEXT NOT NULL DEFAULT 'approved'")
         admin_email = os.environ.get("ADMIN_EMAIL", "").strip().lower()
         if admin_email:
-            conn.execute("UPDATE users SET is_admin=1 WHERE email=?", (admin_email,))
+            conn.execute("UPDATE users SET is_admin=1, status='approved' WHERE email=?", (admin_email,))
 
 
 def hash_password(password: str, salt: bytes) -> str:
@@ -336,6 +340,17 @@ class Handler(BaseHTTPRequestHandler):
         user = self.auth_user()
         if not user:
             self.send_json(401, {"detail": "Sessão expirada. Faça login novamente."})
+            return None
+        with db() as conn:
+            row = conn.execute("SELECT status FROM users WHERE id=?", (user["user_id"],)).fetchone()
+        if not row:
+            self.send_json(401, {"detail": "Sessão expirada. Faça login novamente."})
+            return None
+        if row["status"] != "approved":
+            detail = ("Seu cadastro aguarda autorização do administrador." if row["status"] == "pending"
+                      else "Seu acesso não foi autorizado. Fale com o administrador.")
+            self.send_json(403, {"detail": detail})
+            return None
         return user
 
     def do_HEAD(self):
@@ -379,11 +394,12 @@ class Handler(BaseHTTPRequestHandler):
                     me = conn.execute("SELECT is_admin FROM users WHERE id=?", (user_id,)).fetchone()
                     if not me or not me["is_admin"]:
                         return self.send_json(403, {"detail": "Acesso restrito ao administrador."})
-                    rows = conn.execute("""SELECT u.id,u.email,u.is_admin,u.created_at,
+                    rows = conn.execute("""SELECT u.id,u.email,u.is_admin,u.status,u.created_at,
                         (SELECT COUNT(*) FROM paper_operations p WHERE p.user_id=u.id) operations
-                        FROM users u ORDER BY u.id""").fetchall()
+                        FROM users u ORDER BY CASE WHEN u.status='pending' THEN 0 ELSE 1 END, u.id""").fetchall()
                 return self.send_json(200, [{"user_id": r["id"], "email": r["email"], "is_admin": bool(r["is_admin"]),
-                                             "created_at": r["created_at"], "operations": r["operations"]} for r in rows])
+                                             "status": r["status"], "created_at": r["created_at"],
+                                             "operations": r["operations"]} for r in rows])
             if path == "/api/analysis":
                 asset = query.get("asset", ["EURUSD"])[0]
                 timeframe = query.get("timeframe", ["5m"])[0]
@@ -427,9 +443,13 @@ class Handler(BaseHTTPRequestHandler):
                         with db() as conn:
                             first_user = conn.execute("SELECT COUNT(*) AS cnt FROM users").fetchone()["cnt"] == 0
                             is_admin = 1 if first_user or email == os.environ.get("ADMIN_EMAIL", "").strip().lower() else 0
-                            cursor = conn.execute("INSERT INTO users(email,password_hash,salt,created_at,is_admin) VALUES(?,?,?,?,?)",
-                                                  (email, hash_password(password, salt), salt.hex(), now_iso(), is_admin))
+                            status = "approved" if is_admin else "pending"
+                            cursor = conn.execute("INSERT INTO users(email,password_hash,salt,created_at,is_admin,status) VALUES(?,?,?,?,?,?)",
+                                                  (email, hash_password(password, salt), salt.hex(), now_iso(), is_admin, status))
                             user_id = cursor.lastrowid
+                            if status == "pending":
+                                return self.send_json(201, {"message": "Cadastro recebido! Aguarde a autorização do administrador para acessar o painel.",
+                                                            "status": "pending"})
                     except Exception as exc:
                         if "unique" in str(exc).lower() or "integrity" in type(exc).__name__.lower():
                             return self.send_json(400, {"detail": "E-mail já cadastrado."})
@@ -439,6 +459,10 @@ class Handler(BaseHTTPRequestHandler):
                         row = conn.execute("SELECT * FROM users WHERE email=?", (email,)).fetchone()
                     if not row or not hmac.compare_digest(hash_password(password, bytes.fromhex(row["salt"])), row["password_hash"]):
                         return self.send_json(401, {"detail": "E-mail ou senha incorretos."})
+                    if row["status"] == "pending":
+                        return self.send_json(403, {"detail": "Seu cadastro ainda aguarda autorização do administrador."})
+                    if row["status"] != "approved":
+                        return self.send_json(403, {"detail": "Seu acesso não foi autorizado. Fale com o administrador."})
                     user_id = row["id"]
                 with db() as conn:
                     row = conn.execute("SELECT is_admin FROM users WHERE id=?", (user_id,)).fetchone()
@@ -461,6 +485,21 @@ class Handler(BaseHTTPRequestHandler):
                     if cursor.rowcount == 0:
                         return self.send_json(404, {"detail": "Usuário não encontrado."})
                 return self.send_json(200, {"message": "Permissão atualizada."})
+            if path == "/api/admin/status":
+                with db() as conn:
+                    me = conn.execute("SELECT is_admin FROM users WHERE id=?", (user_id,)).fetchone()
+                    if not me or not me["is_admin"]:
+                        return self.send_json(403, {"detail": "Acesso restrito ao administrador."})
+                    target = int(body.get("user_id", 0))
+                    new_status = str(body.get("status", ""))
+                    if new_status not in ("approved", "rejected"):
+                        return self.send_json(400, {"detail": "Status inválido."})
+                    if target == user_id:
+                        return self.send_json(400, {"detail": "Você não pode alterar o próprio acesso."})
+                    cursor = conn.execute("UPDATE users SET status=? WHERE id=?", (new_status, target))
+                    if cursor.rowcount == 0:
+                        return self.send_json(404, {"detail": "Usuário não encontrado."})
+                return self.send_json(200, {"message": "Acesso autorizado." if new_status == "approved" else "Cadastro recusado."})
             if path == "/api/config":
                 current = get_config(user_id)
                 if not body.get("telegram_token"):
