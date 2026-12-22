@@ -35,6 +35,7 @@ DEFAULT_CONFIG = {
     "min_score": 4,
     "telegram_token": "",
     "telegram_chat_id": "",
+    "monitor_enabled": False,
 }
 
 _workers: dict[int, threading.Thread] = {}
@@ -464,14 +465,16 @@ class Handler(BaseHTTPRequestHandler):
                 current = get_config(user_id)
                 if not body.get("telegram_token"):
                     body["telegram_token"] = current.get("telegram_token", "")
+                body.setdefault("monitor_enabled", current.get("monitor_enabled", False))
                 return self.send_json(200, public_config(save_config(user_id, body)))
             if path == "/api/monitor/start":
+                config = get_config(user_id); config["monitor_enabled"] = True; save_config(user_id, config)
                 if _running.get(user_id):
-                    return self.send_json(400, {"detail": "Monitor já está rodando."})
-                thread = threading.Thread(target=worker, args=(user_id,), daemon=True)
-                _workers[user_id] = thread; thread.start()
-                return self.send_json(200, {"message": "Monitor iniciado."})
+                    return self.send_json(200, {"message": "Monitor já está rodando."})
+                start_worker(user_id)
+                return self.send_json(200, {"message": "Monitor iniciado. Ele religa sozinho se o servidor reiniciar."})
             if path == "/api/monitor/stop":
+                config = get_config(user_id); config["monitor_enabled"] = False; save_config(user_id, config)
                 _running[user_id] = False
                 return self.send_json(200, {"message": "Monitor parado."})
             if path == "/api/telegram/test":
@@ -485,8 +488,33 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_json(400, {"detail": str(exc)})
 
 
+def start_worker(user_id: int) -> None:
+    if _running.get(user_id):
+        return
+    thread = threading.Thread(target=worker, args=(user_id,), daemon=True)
+    _workers[user_id] = thread
+    thread.start()
+
+
+def resume_monitors() -> None:
+    """Religa os monitores que estavam ligados antes de um reinício/deploy."""
+    try:
+        with db() as conn:
+            rows = conn.execute("SELECT user_id, config_json FROM user_config").fetchall()
+        for row in rows:
+            try:
+                if json.loads(row["config_json"]).get("monitor_enabled"):
+                    start_worker(row["user_id"])
+                    print(f"Monitor do usuário {row['user_id']} religado automaticamente")
+            except Exception:
+                continue
+    except Exception as exc:
+        print(f"Não foi possível retomar monitores: {exc}")
+
+
 def main() -> None:
     init_db()
+    resume_monitors()
     port = int(os.environ.get("PORT", "8000"))
     print(f"IQ.NEXUS Market em http://0.0.0.0:{port} (sinais para operação manual)")
     ThreadingHTTPServer(("0.0.0.0", port), Handler).serve_forever()

@@ -15,12 +15,37 @@ button.secondary{background:#22314f;color:var(--text)}button.danger{background:v
 table{width:100%;border-collapse:collapse;font-size:14px}th,td{text-align:left;padding:9px;border-bottom:1px solid var(--line)}
 pre{white-space:pre-wrap;max-height:300px;overflow:auto;background:#080e1a;padding:14px;border-radius:10px;color:#c8d5ef}
 .hidden{display:none}
+.hero{text-align:center;padding:44px 20px 30px}
+.hero h2{font-size:38px;margin:0 0 12px;line-height:1.15}
+.hero p{color:var(--muted);font-size:17px;max-width:640px;margin:0 auto 20px}
+.plan{position:relative}.plan .price{font-size:32px;font-weight:900}.plan ul{color:var(--muted);padding-left:18px;line-height:1.9}
+.plan.popular{border-color:var(--accent)}
 .tabs{display:flex;gap:8px;margin-bottom:16px;flex-wrap:wrap}
 .tab{background:#16213a;color:var(--muted);border:1px solid var(--line);margin:0}
 .tab.active{background:var(--accent);color:#111;border-color:var(--accent)}canvas{width:100%;height:260px;background:#080e1a;border-radius:12px}
 </style></head><body>
 <header><h1>IQ.NEXUS <span class="yellow">Market</span></h1><span><span class="muted" id="whoami"></span> <span class="badge">SINAIS · OPERAÇÃO MANUAL</span> <button class="secondary hidden" id="logoutBtn" onclick="logout()">Sair</button></span></header>
 <main>
+<section id="landing">
+<div class="hero">
+<h2>Sinais de mercado em tempo real,<br>direto no seu <span class="yellow">Telegram</span></h2>
+<p>O IQ.NEXUS analisa forex, ouro e cripto com RSI, MACD, Bollinger e médias móveis, e gera o sinal com direção, força e validade. Você opera manualmente na plataforma que quiser.</p>
+<button onclick="document.getElementById('auth').scrollIntoView({behavior:'smooth'})">Criar conta gratuita</button>
+<button class="secondary" onclick="document.getElementById('planos').scrollIntoView({behavior:'smooth'})">Ver planos</button>
+</div>
+<div class="grid">
+<div class="card"><h3>📡 Monitor 24h</h3><p class="muted">Vigia os ativos sem parar e avisa na hora que um sinal forte aparece.</p></div>
+<div class="card"><h3>🧭 Sinal explicado</h3><p class="muted">Cada sinal mostra os motivos dos indicadores. Nada de caixa-preta.</p></div>
+<div class="card"><h3>📊 Assertividade aberta</h3><p class="muted">Histórico completo de acertos e erros, conferido automaticamente.</p></div>
+</div>
+<h2 id="planos" style="text-align:center;margin:34px 0 16px">Planos</h2>
+<div class="grid">
+<div class="card plan"><h3>Starter</h3><div class="price">R$ 97<span class="muted" style="font-size:15px">/mês</span></div><ul><li>Sinais de forex e ouro</li><li>Alertas no Telegram</li><li>Histórico de assertividade</li></ul><button class="secondary" onclick="document.getElementById('auth').scrollIntoView({behavior:'smooth'})">Começar</button></div>
+<div class="card plan popular"><span class="badge">POPULAR</span><h3>Pro</h3><div class="price">R$ 197<span class="muted" style="font-size:15px">/mês</span></div><ul><li>Tudo do Starter</li><li>Cripto em tempo real (BTC, ETH)</li><li>Todos os timeframes</li></ul><button onclick="document.getElementById('auth').scrollIntoView({behavior:'smooth'})">Começar</button></div>
+<div class="card plan"><h3>Elite</h3><div class="price">R$ 347<span class="muted" style="font-size:15px">/mês</span></div><ul><li>Tudo do Pro</li><li>Score mínimo personalizado</li><li>Suporte prioritário</li></ul><button class="secondary" onclick="document.getElementById('auth').scrollIntoView({behavior:'smooth'})">Começar</button></div>
+</div>
+<p class="muted" style="text-align:center">⚠️ Sinais gerados por indicadores técnicos. Não há garantia de resultado. Opere por sua conta e risco.</p>
+</section>
 <section id="auth" class="card"><h2>Entrar</h2><p class="muted">Crie sua conta do painel. Nenhuma credencial de corretora é pedida ou armazenada.</p>
 <label>E-mail</label><input id="email" type="email" autocomplete="email"><label>Senha (mínimo 8 caracteres)</label><input id="password" type="password" autocomplete="current-password">
 <button onclick="auth('login')">Entrar</button><button class="secondary" onclick="auth('register')">Criar conta</button><p id="authMsg"></p></section>
@@ -62,7 +87,7 @@ async function req(method,path,body){const r=await fetch(path,{method,headers:{'
 async function auth(kind){try{const d=await req('POST','/api/auth/'+kind,{email:$('email').value,password:$('password').value});token=d.token;localStorage.setItem('iqnexus_token',token);boot()}catch(e){$('authMsg').textContent=e.message}}
 function showTab(name){['dashboard','monitor','admin'].forEach(t=>{$('tab-'+t).classList.toggle('hidden',t!==name);$('tabBtn-'+t).classList.toggle('active',t===name)})}
 function logout(){token='';localStorage.removeItem('iqnexus_token');location.reload()}
-async function boot(){try{const me=await req('GET','/api/me');$('whoami').textContent=me.email+(me.is_admin?' · ADM':'');$('logoutBtn').classList.remove('hidden')}catch(e){logout();return}const h=await req('GET','/api/health');$('asset').innerHTML=h.assets.map(a=>`<option ${a==='EURUSD'?'selected':''}>${a}</option>`).join('');$('auth').classList.add('hidden');$('app').classList.remove('hidden');await loadConfig();await loadAdmin();await analyze();await refresh();setInterval(refresh,15000)}
+async function boot(){try{const me=await req('GET','/api/me');$('whoami').textContent=me.email+(me.is_admin?' · ADM':'');$('logoutBtn').classList.remove('hidden')}catch(e){logout();return}const h=await req('GET','/api/health');$('asset').innerHTML=h.assets.map(a=>`<option ${a==='EURUSD'?'selected':''}>${a}</option>`).join('');$('auth').classList.add('hidden');$('landing').classList.add('hidden');$('app').classList.remove('hidden');await loadConfig();await loadAdmin();await analyze();await refresh();setInterval(refresh,15000)}
 async function loadConfig(){const c=await req('GET','/api/config');$('assets').value=c.assets.join(',');$('timeframe').value=c.timeframe;$('interval').value=c.interval_seconds;$('simMinutes').value=c.simulation_minutes;$('minScore').value=c.min_score;$('tgChat').value=c.telegram_chat_id||'';$('tgToken').placeholder=c.telegram_token_set?'Token já salvo — vazio mantém':'Opcional'}
 async function analyze(){try{const a=await req('GET',`/api/analysis?asset=${$('asset').value}&timeframe=${$('timeframe').value}`);$('price').textContent=a.price.toFixed(a.price<10?5:2);$('direction').innerHTML=`<b class="${a.direction==='COMPRA'?'green':a.direction==='VENDA'?'red':'yellow'}">${a.direction}</b> · ${a.asset} ${a.timeframe}`;$('score').textContent=(a.score>0?'+':'')+a.score;$('confidence').textContent='Confiança '+a.confidence;$('indicators').textContent=`Fonte: ${a.source} · RSI ${a.rsi.toFixed(1)} · MACD hist. ${a.macd_histogram.toFixed(6)} · EMA9 ${a.ema_fast.toFixed(5)} · EMA21 ${a.ema_slow.toFixed(5)} · Bollinger ${a.bollinger_lower.toFixed(5)} / ${a.bollinger_middle.toFixed(5)} / ${a.bollinger_upper.toFixed(5)}`;$('reasons').innerHTML=a.reasons.map(r=>`<li>${r}</li>`).join('');draw(a.candles);renderSignal(a)}catch(e){$('direction').textContent=e.message}}
 function draw(c){const x=$('chart').getContext('2d'),w=1100,h=260;x.clearRect(0,0,w,h);const vals=c.flatMap(k=>[k.high,k.low]),min=Math.min(...vals),max=Math.max(...vals),pad=(max-min)*.08||1;const y=v=>h-15-((v-min+pad)/(max-min+2*pad))*(h-30);const step=w/c.length;c.forEach((k,i)=>{const cx=i*step+step/2;x.strokeStyle=k.close>=k.open?'#22c55e':'#ef4444';x.fillStyle=x.strokeStyle;x.beginPath();x.moveTo(cx,y(k.high));x.lineTo(cx,y(k.low));x.stroke();x.fillRect(cx-step*.3,y(Math.max(k.open,k.close)),step*.6,Math.max(2,Math.abs(y(k.open)-y(k.close))))})}

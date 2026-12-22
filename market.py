@@ -41,6 +41,9 @@ TIMEFRAMES = {
 _cache: dict[tuple[str, str], tuple[float, list[dict]]] = {}
 _sources: dict[tuple[str, str], str] = {}
 CACHE_SECONDS = 45
+# Forex/ouro via Twelve Data: cache maior para economizar a cota gratuita
+# (800 créditos/dia). Com 240s, 3 pares consomem ~45 créditos/hora em vez de 180.
+TWELVEDATA_CACHE_SECONDS = 240
 
 
 @dataclass
@@ -178,7 +181,8 @@ def fetch_candles(asset: str, timeframe: str, *, force: bool = False) -> list[di
         raise ValueError(f"Timeframe não suportado: {timeframe}")
     key = (asset, timeframe)
     cached = _cache.get(key)
-    if cached and not force and time.time() - cached[0] < CACHE_SECONDS:
+    ttl = TWELVEDATA_CACHE_SECONDS if asset not in COINBASE_PRODUCTS and os.environ.get("TWELVEDATA_API_KEY", "").strip() else CACHE_SECONDS
+    if cached and not force and time.time() - cached[0] < ttl:
         return cached[1]
 
     # Fontes em tempo real primeiro; Yahoo como reserva.
