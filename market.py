@@ -293,38 +293,62 @@ def analyze(asset: str, timeframe: str = "5m", candles: list[dict] | None = None
     upper, middle, lower = bollinger(closes)
     ema_fast, ema_slow = ema(closes, 9)[-1], ema(closes, 21)[-1]
 
+    # Estratégia híbrida, escolhida por backtest em 2026-12-22:
+    # forex/ouro revertem à média (53% no backtest); cripto segue tendência.
+    is_crypto = asset.upper() in COINBASE_PRODUCTS
     score, reasons = 0, []
-    if ema_fast > ema_slow:
-        score += 2; reasons.append("EMA 9 acima da EMA 21 (tendência curta de alta)")
-    elif ema_fast < ema_slow:
-        score -= 2; reasons.append("EMA 9 abaixo da EMA 21 (tendência curta de baixa)")
-    if hist > 0:
-        score += 2; reasons.append("MACD acima da linha de sinal")
-    elif hist < 0:
-        score -= 2; reasons.append("MACD abaixo da linha de sinal")
-    if 55 <= rsi_value < 70:
-        score += 1; reasons.append(f"RSI em {rsi_value:.1f}, força compradora sem sobrecompra")
-    elif 30 < rsi_value <= 45:
-        score -= 1; reasons.append(f"RSI em {rsi_value:.1f}, força vendedora sem sobrevenda")
-    elif rsi_value >= 70:
-        score -= 1; reasons.append(f"RSI em {rsi_value:.1f}, sobrecompra: cautela para compra")
-    elif rsi_value <= 30:
-        score += 1; reasons.append(f"RSI em {rsi_value:.1f}, sobrevenda: cautela para venda")
-    if price > middle:
-        score += 1; reasons.append("Preço acima da média central de Bollinger")
-    elif price < middle:
-        score -= 1; reasons.append("Preço abaixo da média central de Bollinger")
-    if price >= upper:
-        score -= 1; reasons.append("Preço na banda superior de Bollinger (esticado)")
-    elif price <= lower:
-        score += 1; reasons.append("Preço na banda inferior de Bollinger (esticado)")
+    if is_crypto:
+        if ema_fast > ema_slow:
+            score += 2; reasons.append("EMA 9 acima da EMA 21 (tendência curta de alta)")
+        elif ema_fast < ema_slow:
+            score -= 2; reasons.append("EMA 9 abaixo da EMA 21 (tendência curta de baixa)")
+        if hist > 0:
+            score += 2; reasons.append("MACD acima da linha de sinal")
+        elif hist < 0:
+            score -= 2; reasons.append("MACD abaixo da linha de sinal")
+        if 55 <= rsi_value < 70:
+            score += 1; reasons.append(f"RSI em {rsi_value:.1f}, força compradora sem sobrecompra")
+        elif 30 < rsi_value <= 45:
+            score -= 1; reasons.append(f"RSI em {rsi_value:.1f}, força vendedora sem sobrevenda")
+        elif rsi_value >= 70:
+            score -= 1; reasons.append(f"RSI em {rsi_value:.1f}, sobrecompra: cautela para compra")
+        elif rsi_value <= 30:
+            score += 1; reasons.append(f"RSI em {rsi_value:.1f}, sobrevenda: cautela para venda")
+        if price > middle:
+            score += 1; reasons.append("Preço acima da média central de Bollinger")
+        elif price < middle:
+            score -= 1; reasons.append("Preço abaixo da média central de Bollinger")
+        if price >= upper:
+            score -= 1; reasons.append("Preço na banda superior de Bollinger (esticado)")
+        elif price <= lower:
+            score += 1; reasons.append("Preço na banda inferior de Bollinger (esticado)")
+    else:
+        pct_b = (price - lower) / (upper - lower) if upper > lower else 0.5
+        if pct_b <= 0:
+            score += 3; reasons.append("Preço abaixo da banda inferior de Bollinger (esticado para baixo, tende a voltar à média)")
+        elif pct_b >= 1:
+            score -= 3; reasons.append("Preço acima da banda superior de Bollinger (esticado para cima, tende a voltar à média)")
+        elif pct_b <= 0.15:
+            score += 2; reasons.append("Preço perto da banda inferior de Bollinger")
+        elif pct_b >= 0.85:
+            score -= 2; reasons.append("Preço perto da banda superior de Bollinger")
+        if rsi_value <= 28:
+            score += 2; reasons.append(f"RSI em {rsi_value:.1f}, sobrevenda forte")
+        elif rsi_value >= 72:
+            score -= 2; reasons.append(f"RSI em {rsi_value:.1f}, sobrecompra forte")
+        elif rsi_value <= 38:
+            score += 1; reasons.append(f"RSI em {rsi_value:.1f}, região de sobrevenda")
+        elif rsi_value >= 62:
+            score -= 1; reasons.append(f"RSI em {rsi_value:.1f}, região de sobrecompra")
+        if score == 0:
+            reasons.append("Preço perto da média, sem esticamento: sem sinal de reversão")
 
     direction = "COMPRA" if score >= 3 else "VENDA" if score <= -3 else "NEUTRO"
     adx_value = adx(candles)
     ema50 = ema(closes, 50)[-1] if len(closes) >= 50 else middle
     trend = "alta" if price > ema50 else "baixa" if price < ema50 else "lateral"
     confluence = higher_trend(candles, timeframe)
-    if use_filters and direction != "NEUTRO":
+    if use_filters and is_crypto and direction != "NEUTRO":
         label = HIGHER_LABEL.get(timeframe, "maior")
         blocked = None
         if adx_value < float(os.environ.get('ADX_MIN', '18')):
