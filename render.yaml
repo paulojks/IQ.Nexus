@@ -3,7 +3,7 @@ services:
     name: iq-nexus-market
     runtime: python
     plan: free
-    buildCommand: python -m py_compile app.py market.py
+    buildCommand: pip install -r requirements.txt && python -m py_compile app.py market.py
     startCommand: python app.py
     healthCheckPath: /api/health
     envVars:
@@ -12,4 +12,6 @@ services:
       - key: ADMIN_EMAIL
         sync: false
       - key: TWELVEDATA_API_KEY
+        sync: false
+      - key: DATABASE_URL
         sync: false
