@@ -395,7 +395,20 @@ def make_backup() -> tuple[bytes, dict]:
     with db() as conn:
         for table in tables:
             rows = conn.execute(f"SELECT * FROM {table}").fetchall()
-            dump["tables"][table] = [dict(r) for r in rows]
+            clean = []
+            for r in rows:
+                row = dict(r)
+                row.pop("password_hash", None)
+                row.pop("salt", None)
+                if table == "user_config":
+                    try:
+                        cfg = json.loads(row.get("config_json") or "{}")
+                        cfg.pop("telegram_token", None)
+                        row["config_json"] = json.dumps(cfg)
+                    except Exception:
+                        row["config_json"] = "{}"
+                clean.append(row)
+            dump["tables"][table] = clean
             counts[table] = len(rows)
     return json.dumps(dump, ensure_ascii=False, default=str).encode(), counts
 
@@ -819,7 +832,8 @@ class Handler(BaseHTTPRequestHandler):
                                                             "status": "pending"})
                     except Exception as exc:
                         if "unique" in str(exc).lower() or "integrity" in type(exc).__name__.lower():
-                            return self.send_json(400, {"detail": "E-mail já cadastrado."})
+                            return self.send_json(201, {"message": "Cadastro recebido! Aguarde a autorização do administrador para acessar o painel.",
+                                                        "status": "pending"})
                         raise
                 else:
                     ip = self.headers.get("X-Forwarded-For", self.client_address[0]).split(",")[0].strip()
@@ -833,6 +847,8 @@ class Handler(BaseHTTPRequestHandler):
                         login_failed(key)
                         return self.send_json(401, {"detail": "E-mail ou senha incorretos."})
                     _login_fails.pop(key, None)
+                    if row["is_admin"]:
+                        notify_admins(f"🔐 Login de administrador no IQ.NEXUS Market: {email} (IP {ip}). Se não foi você, troque a senha agora.")
                     if row["status"] == "pending":
                         return self.send_json(403, {"detail": "Seu cadastro ainda aguarda autorização do administrador."})
                     if row["status"] != "approved":
