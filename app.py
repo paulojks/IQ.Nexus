@@ -636,6 +636,16 @@ class Handler(BaseHTTPRequestHandler):
                 self.end_headers(); self.wfile.write(body); return
             if path == "/api/health":
                 return self.send_json(200, {"status": "healthy", "mode": "signals-for-manual-trading", "assets": supported_assets()})
+            if path == "/api/public/stats":
+                with db() as conn:
+                    rows = conn.execute("""SELECT o.result, COUNT(*) AS n FROM paper_operations o
+                        JOIN users u ON u.id=o.user_id WHERE u.is_admin=1 GROUP BY o.result""").fetchall()
+                wins = sum(r["n"] for r in rows if r["result"] == "win")
+                losses = sum(r["n"] for r in rows if r["result"] == "loss")
+                total = sum(r["n"] for r in rows)
+                decided = wins + losses
+                return self.send_json(200, {"total": total, "wins": wins, "losses": losses,
+                                            "accuracy": round(wins / decided * 100, 1) if decided else None})
             if path == "/api/public/payment":
                 return self.send_json(200, {"pix_key": get_setting("pix_key"), "pix_name": get_setting("pix_name"),
                                             "prices": PLAN_PRICES})
