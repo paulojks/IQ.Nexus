@@ -142,6 +142,15 @@ Nenhuma credencial de corretora é pedida ou armazenada. O IQ.NEXUS não executa
 <div class="card"><div class="muted">Assertividade dos sinais</div><div class="big" id="stats">—</div><div id="statsDetail" class="muted"></div></div>
 </div>
 <div class="card" id="signalCard"><h2>Sinal atual</h2><div id="signalBody" class="muted">Analise um ativo para ver o sinal. Com o monitor ligado, os sinais fortes são registrados e enviados ao Telegram automaticamente.</div></div>
+<div class="card"><h2>Calculadora de gestão de banca</h2>
+<div class="grid">
+<div><label>Sua banca (R$)</label><input id="bank" type="number" value="1000" min="0" oninput="calcBank()"></div>
+<div><label>Risco por operação (%)</label><input id="riskPct" type="number" value="2" min="0.1" max="100" step="0.5" oninput="calcBank()"></div>
+<div><label>Retorno se acertar (%)</label><input id="payout" type="number" value="85" min="1" max="500" oninput="calcBank()"></div>
+<div><label>Assertividade esperada (%)</label><input id="winRate" type="number" value="53" min="1" max="99" oninput="calcBank()"></div>
+</div>
+<div id="bankResult" style="margin-top:12px"></div>
+<p class="muted">Projeção matemática, não promessa: resultado real varia e sequência de perdas acontece mesmo com assertividade acima de 50%.</p></div>
 <div class="card"><h2>Gráfico e indicadores</h2><canvas id="chart" width="1100" height="260"></canvas><div id="candleInfo" class="muted">Toque ou passe o mouse sobre um candle para ver os valores dele.</div><div id="indicators" class="muted"></div><ul id="reasons"></ul></div>
 </div>
 <div id="tab-monitor" class="hidden">
@@ -199,11 +208,18 @@ const chg=(k.close/k.open-1)*100;
 $('candleInfo').innerHTML=`<b class="${k.close>=k.open?'green':'red'}">${k.close>=k.open?'🟢 Alta':'🔴 Baixa'} ${chg>=0?'+':''}${chg.toFixed(3)}%</b> · Abertura <b>${k.open.toFixed(dec)}</b> · Máxima <b>${k.high.toFixed(dec)}</b> · Mínima <b>${k.low.toFixed(dec)}</b> · Fechamento <b>${k.close.toFixed(dec)}</b>`}
 document.addEventListener('DOMContentLoaded',()=>{const cv=$('chart');if(!cv)return;
 cv.addEventListener('mousemove',candleAt);cv.addEventListener('touchstart',candleAt,{passive:true});cv.addEventListener('touchmove',candleAt,{passive:true})});
+function calcBank(){const bank=+$('bank').value||0,risk=+$('riskPct').value||0,pay=+$('payout').value||0,wr=(+$('winRate').value||0)/100;
+const stake=bank*risk/100,be=100/(100+pay)*100,exp=wr*(pay/100)-(1-wr);
+const per100=exp*stake*100;
+const fmt=v=>'R$ '+v.toFixed(2).replace('.',',');
+let warn=risk>5?'<p class="red"><b>Atenção:</b> arriscar mais de 5% por operação quebra a banca rápido numa sequência de perdas. O comum entre profissionais é 1–2%.</p>':'';
+$('bankResult').innerHTML=`<p>Valor por operação: <b>${fmt(stake)}</b> · Assertividade mínima para empatar: <b>${be.toFixed(1).replace('.',',')}%</b></p>
+<p>Expectativa por operação: <b class="${exp>=0?'green':'red'}">${exp>=0?'+':'−'}${fmt(Math.abs(exp*stake))}</b> · Em 100 operações: <b class="${per100>=0?'green':'red'}">${per100>=0?'+':'−'}${fmt(Math.abs(per100))}</b></p>${warn}`}
 let deferredInstall=null;
 window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();deferredInstall=e;const b=document.getElementById('installBtn');if(b)b.classList.remove('hidden')});
 async function installApp(){if(!deferredInstall)return;deferredInstall.prompt();await deferredInstall.userChoice;deferredInstall=null;document.getElementById('installBtn').classList.add('hidden')}
 if('serviceWorker' in navigator){navigator.serviceWorker.register('/sw.js').catch(()=>{})}
-async function boot(){try{const me=await req('GET','/api/me');$('whoami').textContent=me.email+(me.is_admin?' · ADM':'')+(me.plan?' · Plano '+me.plan[0].toUpperCase()+me.plan.slice(1):'');$('logoutBtn').classList.remove('hidden')}catch(e){logout();return}const h=await req('GET','/api/health');$('asset').innerHTML=h.assets.map(a=>`<option ${a==='EURUSD'?'selected':''}>${a}</option>`).join('');$('auth').classList.add('hidden');$('landing').classList.add('hidden');$('app').classList.remove('hidden');await loadConfig();await loadAdmin();await analyze();await refresh();setInterval(refresh,15000);setInterval(()=>{if(!document.hidden&&!document.getElementById('tab-dashboard').classList.contains('hidden'))analyze()},15000)}
+async function boot(){try{const me=await req('GET','/api/me');$('whoami').textContent=me.email+(me.is_admin?' · ADM':'')+(me.plan?' · Plano '+me.plan[0].toUpperCase()+me.plan.slice(1):'');$('logoutBtn').classList.remove('hidden')}catch(e){logout();return}const h=await req('GET','/api/health');$('asset').innerHTML=h.assets.map(a=>`<option ${a==='EURUSD'?'selected':''}>${a}</option>`).join('');$('auth').classList.add('hidden');$('landing').classList.add('hidden');$('app').classList.remove('hidden');await loadConfig();await loadAdmin();await analyze();await refresh();calcBank();setInterval(refresh,15000);setInterval(()=>{if(!document.hidden&&!document.getElementById('tab-dashboard').classList.contains('hidden'))analyze()},15000)}
 async function loadConfig(){const c=await req('GET','/api/config');$('assets').value=c.assets.join(',');$('timeframe').value=c.timeframe;$('interval').value=c.interval_seconds;$('simMinutes').value=c.simulation_minutes;$('minScore').value=c.min_score;$('tgChat').value=c.telegram_chat_id||'';$('tgToken').placeholder=c.telegram_token_set?'Token já salvo — vazio mantém':'Opcional'}
 async function analyze(){try{const a=await req('GET',`/api/analysis?asset=${$('asset').value}&timeframe=${$('timeframe').value}`);$('price').textContent=a.price.toFixed(a.price<10?5:2);$('direction').innerHTML=`<b class="${a.direction==='COMPRA'?'green':a.direction==='VENDA'?'red':'yellow'}">${a.direction}</b> · ${a.asset} ${a.timeframe}`;$('score').textContent=(a.score>0?'+':'')+a.score;$('confidence').textContent='Confiança '+a.confidence;$('indicators').textContent=`Fonte: ${a.source} · ADX ${a.adx?a.adx.toFixed(0):'—'} · Tendência ${a.trend||'—'} · Timeframe maior ${a.confluence||'—'} · RSI ${a.rsi.toFixed(1)} · MACD hist. ${a.macd_histogram.toFixed(6)} · EMA9 ${a.ema_fast.toFixed(5)} · EMA21 ${a.ema_slow.toFixed(5)} · Bollinger ${a.bollinger_lower.toFixed(5)} / ${a.bollinger_middle.toFixed(5)} / ${a.bollinger_upper.toFixed(5)}`;$('reasons').innerHTML=a.reasons.map(r=>`<li>${r}</li>`).join('');draw(a.candles,a);renderSignal(a);$('updatedAt').textContent='· atualizado '+new Date().toLocaleTimeString('pt-BR')}catch(e){$('direction').textContent=e.message}}
 let chartState=null;
