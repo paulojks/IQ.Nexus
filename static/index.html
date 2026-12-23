@@ -60,6 +60,15 @@ details{padding:10px 0;border-bottom:1px solid var(--line)}details:last-child{bo
 <div class="card"><h3>🧭 Sinal explicado</h3><p class="muted">Cada sinal mostra os motivos dos indicadores. Nada de caixa-preta.</p></div>
 <div class="card"><h3>📊 Assertividade aberta</h3><p class="muted">Histórico completo de acertos e erros, conferido automaticamente.</p></div>
 </div>
+<div class="card" id="liveStats" style="text-align:center;margin:22px 0">
+<div class="muted" style="text-transform:uppercase;letter-spacing:.06em;font-size:12px;font-weight:800">Resultados reais do monitor, ao vivo</div>
+<div style="display:flex;gap:18px;justify-content:center;flex-wrap:wrap;margin-top:10px">
+<div><div class="big" id="statAccuracy">—</div><div class="muted">assertividade</div></div>
+<div><div class="big" id="statTotal">—</div><div class="muted">sinais gerados</div></div>
+<div><div class="big"><span class="green" id="statWins">—</span><span class="muted"> / </span><span class="red" id="statLosses">—</span></div><div class="muted">acertos / erros</div></div>
+</div>
+<p class="muted" style="margin:10px 0 0">Histórico aberto e auditável no painel — sem print escolhido a dedo. Rentabilidade passada não garante resultado futuro.</p>
+</div>
 <h2 style="text-align:center;margin:34px 0 16px">Como funciona</h2>
 <div class="steps">
 <div class="step"><span class="n">1</span><h3>Crie sua conta</h3><p>Cadastro gratuito no painel. O acesso é liberado após a autorização do administrador.</p></div>
@@ -199,6 +208,9 @@ const chg=(k.close/k.open-1)*100;
 $('candleInfo').innerHTML=`<b class="${k.close>=k.open?'green':'red'}">${k.close>=k.open?'🟢 Alta':'🔴 Baixa'} ${chg>=0?'+':''}${chg.toFixed(3)}%</b> · Abertura <b>${k.open.toFixed(dec)}</b> · Máxima <b>${k.high.toFixed(dec)}</b> · Mínima <b>${k.low.toFixed(dec)}</b> · Fechamento <b>${k.close.toFixed(dec)}</b>`}
 document.addEventListener('DOMContentLoaded',()=>{const cv=$('chart');if(!cv)return;
 cv.addEventListener('mousemove',candleAt);cv.addEventListener('touchstart',candleAt,{passive:true});cv.addEventListener('touchmove',candleAt,{passive:true})});
+fetch('/api/public/stats').then(r=>r.json()).then(d=>{if(d.accuracy==null)return;
+$('statAccuracy').textContent=d.accuracy.toFixed(1).replace('.',',')+'%';
+$('statTotal').textContent=d.total;$('statWins').textContent=d.wins;$('statLosses').textContent=d.losses}).catch(()=>{});
 let deferredInstall=null;
 window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();deferredInstall=e;const b=document.getElementById('installBtn');if(b)b.classList.remove('hidden')});
 async function installApp(){if(!deferredInstall)return;deferredInstall.prompt();await deferredInstall.userChoice;deferredInstall=null;document.getElementById('installBtn').classList.add('hidden')}
