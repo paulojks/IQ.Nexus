@@ -327,7 +327,7 @@ PLANS = {
     "pro": {"crypto": True, "timeframes": None, "custom_score": False},
     "elite": {"crypto": True, "timeframes": None, "custom_score": True},
 }
-CRYPTO_ASSETS = {"BTCUSD", "ETHUSD"}
+CRYPTO_ASSETS = {"BTCUSD", "ETHUSD", "SOLUSD", "XRPUSD", "DOGEUSD", "ADAUSD", "LTCUSD"}
 
 
 def user_plan(user_id: int) -> str:

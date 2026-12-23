@@ -26,6 +26,13 @@ YAHOO_SYMBOLS = {
     "BTCUSD": "BTC-USD",
     "ETHUSD": "ETH-USD",
     "XAUUSD": "GC=F",
+    "EURJPY": "EURJPY=X", "GBPJPY": "GBPJPY=X", "AUDJPY": "AUDJPY=X",
+    "EURAUD": "EURAUD=X", "GBPAUD": "GBPAUD=X", "EURCHF": "EURCHF=X",
+    "USDMXN": "MXN=X", "USDBRL": "BRL=X",
+    "XAGUSD": "SI=F",
+    "SOLUSD": "SOL-USD", "XRPUSD": "XRP-USD", "DOGEUSD": "DOGE-USD",
+    "ADAUSD": "ADA-USD", "LTCUSD": "LTC-USD",
+    "US500": "^GSPC", "NAS100": "^NDX", "US30": "^DJI",
 }
 
 TIMEFRAMES = {
@@ -188,13 +195,20 @@ def aggregate(candles: list[dict], factor: int) -> list[dict]:
     return out
 
 
-COINBASE_PRODUCTS = {"BTCUSD": "BTC-USD", "ETHUSD": "ETH-USD"}
+COINBASE_PRODUCTS = {"BTCUSD": "BTC-USD", "ETHUSD": "ETH-USD", "SOLUSD": "SOL-USD",
+                     "XRPUSD": "XRP-USD", "DOGEUSD": "DOGE-USD", "ADAUSD": "ADA-USD",
+                     "LTCUSD": "LTC-USD"}
 COINBASE_GRANULARITY = {"1m": (60, 1), "5m": (300, 1), "15m": (900, 1), "30m": (900, 2),
                         "1h": (3600, 1), "4h": (3600, 4), "1d": (86400, 1)}
 TWELVEDATA_SYMBOLS = {"EURUSD": "EUR/USD", "GBPUSD": "GBP/USD", "USDJPY": "USD/JPY",
                       "AUDUSD": "AUD/USD", "USDCAD": "USD/CAD", "USDCHF": "USD/CHF",
                       "NZDUSD": "NZD/USD", "EURGBP": "EUR/GBP", "XAUUSD": "XAU/USD",
-                      "BTCUSD": "BTC/USD", "ETHUSD": "ETH/USD"}
+                      "BTCUSD": "BTC/USD", "ETHUSD": "ETH/USD",
+                      "EURJPY": "EUR/JPY", "GBPJPY": "GBP/JPY", "AUDJPY": "AUD/JPY",
+                      "EURAUD": "EUR/AUD", "GBPAUD": "GBP/AUD", "EURCHF": "EUR/CHF",
+                      "USDMXN": "USD/MXN", "USDBRL": "USD/BRL", "XAGUSD": "XAG/USD",
+                      "SOLUSD": "SOL/USD", "XRPUSD": "XRP/USD", "DOGEUSD": "DOGE/USD",
+                      "ADAUSD": "ADA/USD", "LTCUSD": "LTC/USD"}
 TWELVEDATA_INTERVALS = {"1m": "1min", "5m": "5min", "15m": "15min", "30m": "30min",
                         "1h": "1h", "4h": "4h", "1d": "1day"}
 
