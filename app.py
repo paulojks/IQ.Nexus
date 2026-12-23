@@ -1137,7 +1137,7 @@ def economic_calendar() -> list[dict]:
         return _calendar_cache["events"]
     try:
         req = urllib.request.Request("https://nfs.faireconomy.media/ff_calendar_thisweek.json",
-                                     headers={"User-Agent": "IQNexusMarket/1.0"})
+                                     headers={"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/120 Safari/537.36"})
         with urllib.request.urlopen(req, timeout=10) as resp:
             raw = json.loads(resp.read().decode())
     except Exception:
