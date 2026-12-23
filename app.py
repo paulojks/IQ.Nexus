@@ -422,8 +422,24 @@ class Handler(BaseHTTPRequestHandler):
                         FROM paper_operations WHERE user_id=?""", (user_id,)).fetchone()
                 total, wins, losses, open_ops = row["total"] or 0, row["wins"] or 0, row["losses"] or 0, row["open"] or 0
                 closed = wins + losses
+                def breakdown(column):
+                    with db() as conn:
+                        rows = conn.execute(f"""SELECT {column} AS label, COUNT(*) total,
+                            SUM(CASE WHEN result='win' THEN 1 ELSE 0 END) wins,
+                            SUM(CASE WHEN result='loss' THEN 1 ELSE 0 END) losses,
+                            SUM(CASE WHEN result IS NULL THEN 1 ELSE 0 END) open
+                            FROM paper_operations WHERE user_id=? GROUP BY {column} ORDER BY total DESC""", (user_id,)).fetchall()
+                    out = []
+                    for r in rows:
+                        w, l = r["wins"] or 0, r["losses"] or 0
+                        out.append({"label": str(r["label"]), "total": r["total"] or 0, "wins": w, "losses": l,
+                                    "open": r["open"] or 0, "winrate": round(w / (w + l) * 100, 1) if (w + l) else 0})
+                    return out
                 return self.send_json(200, {"total": total, "wins": wins, "losses": losses, "open": open_ops,
-                                            "winrate": round(wins / closed * 100, 1) if closed else 0})
+                                            "winrate": round(wins / closed * 100, 1) if closed else 0,
+                                            "by_asset": breakdown("asset"),
+                                            "by_score": breakdown("ABS(score)"),
+                                            "by_direction": breakdown("direction")})
             return self.send_json(404, {"detail": "Rota não encontrada"})
         except Exception as exc:
             return self.send_json(400, {"detail": str(exc)})
