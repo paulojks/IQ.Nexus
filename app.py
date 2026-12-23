@@ -209,6 +209,7 @@ def init_db() -> None:
             conn.execute("ALTER TABLE users ADD COLUMN IF NOT EXISTS is_admin INTEGER NOT NULL DEFAULT 0")
             conn.execute("ALTER TABLE users ADD COLUMN IF NOT EXISTS status TEXT NOT NULL DEFAULT 'approved'")
             conn.execute("ALTER TABLE users ADD COLUMN IF NOT EXISTS reset_requested_at TEXT")
+            conn.execute("ALTER TABLE users ADD COLUMN IF NOT EXISTS plan TEXT NOT NULL DEFAULT 'starter'")
         else:
             columns = [r[1] for r in conn.execute("PRAGMA table_info(users)")]
             if "is_admin" not in columns:
@@ -217,9 +218,11 @@ def init_db() -> None:
                 conn.execute("ALTER TABLE users ADD COLUMN status TEXT NOT NULL DEFAULT 'approved'")
             if "reset_requested_at" not in columns:
                 conn.execute("ALTER TABLE users ADD COLUMN reset_requested_at TEXT")
+            if "plan" not in columns:
+                conn.execute("ALTER TABLE users ADD COLUMN plan TEXT NOT NULL DEFAULT 'starter'")
         admin_email = os.environ.get("ADMIN_EMAIL", "").strip().lower()
         if admin_email:
-            conn.execute("UPDATE users SET is_admin=1, status='approved' WHERE email=?", (admin_email,))
+            conn.execute("UPDATE users SET is_admin=1, status='approved', plan='elite' WHERE email=?", (admin_email,))
 
 
 def hash_password(password: str, salt: bytes) -> str:
@@ -265,6 +268,7 @@ def save_config(user_id: int, config: dict) -> dict:
     clean["interval_seconds"] = max(30, min(3600, int(clean["interval_seconds"])))
     clean["simulation_minutes"] = max(1, min(1440, int(clean["simulation_minutes"])))
     clean["min_score"] = max(3, min(7, int(clean["min_score"])))
+    clean = apply_plan(user_id, clean)
     with db() as conn:
         conn.execute("INSERT OR REPLACE INTO user_config(user_id, config_json) VALUES(?,?)", (user_id, json.dumps(clean)))
     return clean
@@ -274,6 +278,35 @@ def public_config(config: dict) -> dict:
     result = dict(config)
     result["telegram_token_set"] = bool(result.pop("telegram_token", ""))
     return result
+
+
+PLANS = {
+    "starter": {"crypto": False, "timeframes": ["5m", "15m"], "custom_score": False},
+    "pro": {"crypto": True, "timeframes": None, "custom_score": False},
+    "elite": {"crypto": True, "timeframes": None, "custom_score": True},
+}
+CRYPTO_ASSETS = {"BTCUSD", "ETHUSD"}
+
+
+def user_plan(user_id: int) -> str:
+    with db() as conn:
+        row = conn.execute("SELECT plan, is_admin FROM users WHERE id=?", (user_id,)).fetchone()
+    if not row:
+        return "starter"
+    if row["is_admin"]:
+        return "elite"
+    return row["plan"] if row["plan"] in PLANS else "starter"
+
+
+def apply_plan(user_id: int, config: dict) -> dict:
+    rules = PLANS[user_plan(user_id)]
+    if not rules["crypto"]:
+        config["assets"] = [a for a in config["assets"] if a not in CRYPTO_ASSETS] or ["EURUSD"]
+    if rules["timeframes"] and config["timeframe"] not in rules["timeframes"]:
+        config["timeframe"] = "5m"
+    if not rules["custom_score"]:
+        config["min_score"] = 3
+    return config
 
 
 def add_log(user_id: int, message: str) -> None:
@@ -333,7 +366,7 @@ def worker(user_id: int) -> None:
     last_signal: dict[str, float] = {}
     try:
         while _running.get(user_id):
-            config = get_config(user_id)
+            config = apply_plan(user_id, get_config(user_id))
             settle_due(user_id)
             for asset in config["assets"]:
                 if not _running.get(user_id):
@@ -456,25 +489,30 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send_json(200, public_config(get_config(user_id)))
             if path == "/api/me":
                 with db() as conn:
-                    row = conn.execute("SELECT id,email,is_admin,created_at FROM users WHERE id=?", (user_id,)).fetchone()
+                    row = conn.execute("SELECT id,email,is_admin,created_at,plan FROM users WHERE id=?", (user_id,)).fetchone()
                 if not row:
                     return self.send_json(404, {"detail": "Usuário não encontrado."})
                 return self.send_json(200, {"user_id": row["id"], "email": row["email"],
-                                            "is_admin": bool(row["is_admin"]), "created_at": row["created_at"]})
+                                            "is_admin": bool(row["is_admin"]), "created_at": row["created_at"], "plan": user_plan(user_id)})
             if path == "/api/admin/users":
                 with db() as conn:
                     me = conn.execute("SELECT is_admin FROM users WHERE id=?", (user_id,)).fetchone()
                     if not me or not me["is_admin"]:
                         return self.send_json(403, {"detail": "Acesso restrito ao administrador."})
-                    rows = conn.execute("""SELECT u.id,u.email,u.is_admin,u.status,u.created_at,u.reset_requested_at,
+                    rows = conn.execute("""SELECT u.id,u.email,u.is_admin,u.status,u.created_at,u.reset_requested_at,u.plan,
                         (SELECT COUNT(*) FROM paper_operations p WHERE p.user_id=u.id) operations
                         FROM users u ORDER BY CASE WHEN u.status='pending' THEN 0 ELSE 1 END, u.id""").fetchall()
                 return self.send_json(200, [{"user_id": r["id"], "email": r["email"], "is_admin": bool(r["is_admin"]),
-                                             "status": r["status"], "created_at": r["created_at"], "reset_requested_at": r["reset_requested_at"],
+                                             "status": r["status"], "created_at": r["created_at"], "reset_requested_at": r["reset_requested_at"], "plan": r["plan"],
                                              "operations": r["operations"]} for r in rows])
             if path == "/api/analysis":
                 asset = query.get("asset", ["EURUSD"])[0]
                 timeframe = query.get("timeframe", ["5m"])[0]
+                rules = PLANS[user_plan(user_id)]
+                if asset in CRYPTO_ASSETS and not rules["crypto"]:
+                    return self.send_json(403, {"detail": "Cripto em tempo real está disponível a partir do plano Pro."})
+                if rules["timeframes"] and timeframe not in rules["timeframes"]:
+                    return self.send_json(403, {"detail": "No plano Starter os timeframes são 5m e 15m. Todos os timeframes estão no plano Pro."})
                 return self.send_json(200, analyze(asset, timeframe).public())
             if path == "/api/monitor/status":
                 settle_due(user_id)
@@ -658,6 +696,19 @@ class Handler(BaseHTTPRequestHandler):
                     conn.execute("INSERT INTO password_resets(user_id,token_hash,expires_at) VALUES(?,?,?)",
                                  (target, hashlib.sha256(token_value.encode()).hexdigest(), expires))
                 return self.send_json(200, {"reset_path": f"/?reset={token_value}", "message": "Link gerado. Ele vale por 1 hora e só pode ser usado uma vez."})
+            if path == "/api/admin/plan":
+                with db() as conn:
+                    me = conn.execute("SELECT is_admin FROM users WHERE id=?", (user_id,)).fetchone()
+                    if not me or not me["is_admin"]:
+                        return self.send_json(403, {"detail": "Acesso restrito ao administrador."})
+                    target = int(body.get("user_id", 0))
+                    plan = str(body.get("plan", ""))
+                    if plan not in PLANS:
+                        return self.send_json(400, {"detail": "Plano inválido."})
+                    cursor = conn.execute("UPDATE users SET plan=? WHERE id=?", (plan, target))
+                    if cursor.rowcount == 0:
+                        return self.send_json(404, {"detail": "Usuário não encontrado."})
+                return self.send_json(200, {"message": f"Plano atualizado para {plan.capitalize()}."})
             if path == "/api/config":
                 current = get_config(user_id)
                 if not body.get("telegram_token"):
