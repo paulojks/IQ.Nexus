@@ -309,7 +309,7 @@ def analyze(asset: str, timeframe: str = "5m", candles: list[dict] | None = None
 
     # Estratégia híbrida, escolhida por backtest em 2026-12-22:
     # forex/ouro revertem à média (53% no backtest); cripto segue tendência.
-    is_crypto = asset.upper() in COINBASE_PRODUCTS
+    is_crypto = asset.upper() in COINBASE_PRODUCTS or asset.upper() in ("US500", "NAS100", "US30")
     score, reasons = 0, []
     if is_crypto:
         if ema_fast > ema_slow:
