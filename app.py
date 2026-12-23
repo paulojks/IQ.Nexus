@@ -40,6 +40,8 @@ DEFAULT_CONFIG = {
 
 _workers: dict[int, threading.Thread] = {}
 _running: dict[int, bool] = {}
+_last_cycle: dict[int, float] = {}
+_alerted_stale: set[int] = set()
 _logs: dict[int, list[str]] = {}
 _lock = threading.Lock()
 
@@ -364,8 +366,10 @@ def worker(user_id: int) -> None:
     _running[user_id] = True
     add_log(user_id, "Monitor de sinais iniciado")
     last_signal: dict[str, float] = {}
+    error_streak = 0
     try:
         while _running.get(user_id):
+            _last_cycle[user_id] = time.time()
             config = apply_plan(user_id, get_config(user_id))
             settle_due(user_id)
             for asset in config["assets"]:
@@ -401,14 +405,36 @@ def worker(user_id: int) -> None:
                         except Exception as exc:
                             add_log(user_id, f"Telegram não enviado: {exc}")
                 except Exception as exc:
+                    error_streak += 1
                     add_log(user_id, f"Erro em {asset}: {exc}")
+                    if error_streak == 10:
+                        alert = "⚠️ IQ.NEXUS: o monitor encontrou erros repetidos ao buscar dados. Ele continua tentando; se persistir, verifique a fonte de dados."
+                        try:
+                            send_telegram(config, alert)
+                        except Exception:
+                            pass
+                        notify_admins(alert + f" (usuário {user_id})")
+                else:
+                    error_streak = 0
             for _ in range(config["interval_seconds"]):
                 if not _running.get(user_id):
                     break
                 time.sleep(1)
     finally:
+        was_enabled = False
+        try:
+            was_enabled = bool(get_config(user_id).get("monitor_enabled"))
+        except Exception:
+            pass
         _running[user_id] = False
         add_log(user_id, "Monitor parado")
+        if was_enabled:
+            alert = "🚨 IQ.NEXUS: o monitor de sinais parou inesperadamente. Tentando religar automaticamente."
+            try:
+                send_telegram(get_config(user_id), alert)
+            except Exception:
+                pass
+            notify_admins(alert + f" (usuário {user_id})")
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -760,9 +786,44 @@ def resume_monitors() -> None:
         print(f"Não foi possível retomar monitores: {exc}")
 
 
+def watchdog() -> None:
+    """Vigia monitores ligados: se um parar ou travar, avisa e religa."""
+    while True:
+        time.sleep(60)
+        try:
+            with db() as conn:
+                rows = conn.execute("SELECT user_id, config_json FROM user_config").fetchall()
+            for row in rows:
+                try:
+                    config = json.loads(row["config_json"])
+                except Exception:
+                    continue
+                if not config.get("monitor_enabled"):
+                    continue
+                uid = row["user_id"]
+                interval = max(30, int(config.get("interval_seconds", 60)))
+                stale = time.time() - _last_cycle.get(uid, 0) > interval * 3 + 120
+                if not _running.get(uid) or stale:
+                    if uid not in _alerted_stale:
+                        _alerted_stale.add(uid)
+                        alert = "🚨 IQ.NEXUS: o monitor de sinais estava parado/travado e foi religado automaticamente."
+                        try:
+                            send_telegram(get_config(uid), alert)
+                        except Exception:
+                            pass
+                        notify_admins(alert + f" (usuário {uid})")
+                    _running[uid] = False
+                    start_worker(uid)
+                else:
+                    _alerted_stale.discard(uid)
+        except Exception as exc:
+            print(f"Watchdog: {exc}")
+
+
 def main() -> None:
     init_db()
     resume_monitors()
+    threading.Thread(target=watchdog, daemon=True).start()
     port = int(os.environ.get("PORT", "8000"))
     print(f"IQ.NEXUS Market em http://0.0.0.0:{port} (sinais para operação manual)")
     ThreadingHTTPServer(("0.0.0.0", port), Handler).serve_forever()
