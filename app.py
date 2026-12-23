@@ -228,6 +228,10 @@ def init_db() -> None:
             reasons_json TEXT NOT NULL,
             FOREIGN KEY(user_id) REFERENCES users(id)
         );
+        CREATE TABLE IF NOT EXISTS settings (
+            key TEXT PRIMARY KEY,
+            value TEXT NOT NULL
+        );
         CREATE TABLE IF NOT EXISTS password_resets (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             user_id INTEGER NOT NULL,
@@ -242,6 +246,8 @@ def init_db() -> None:
             conn.execute("ALTER TABLE users ADD COLUMN IF NOT EXISTS status TEXT NOT NULL DEFAULT 'approved'")
             conn.execute("ALTER TABLE users ADD COLUMN IF NOT EXISTS reset_requested_at TEXT")
             conn.execute("ALTER TABLE users ADD COLUMN IF NOT EXISTS plan TEXT NOT NULL DEFAULT 'starter'")
+            conn.execute("ALTER TABLE users ADD COLUMN IF NOT EXISTS plan_expires_at TEXT")
+            conn.execute("ALTER TABLE users ADD COLUMN IF NOT EXISTS expiry_alerted_on TEXT")
         else:
             columns = [r[1] for r in conn.execute("PRAGMA table_info(users)")]
             if "is_admin" not in columns:
@@ -252,6 +258,10 @@ def init_db() -> None:
                 conn.execute("ALTER TABLE users ADD COLUMN reset_requested_at TEXT")
             if "plan" not in columns:
                 conn.execute("ALTER TABLE users ADD COLUMN plan TEXT NOT NULL DEFAULT 'starter'")
+            if "plan_expires_at" not in columns:
+                conn.execute("ALTER TABLE users ADD COLUMN plan_expires_at TEXT")
+            if "expiry_alerted_on" not in columns:
+                conn.execute("ALTER TABLE users ADD COLUMN expiry_alerted_on TEXT")
         admin_email = os.environ.get("ADMIN_EMAIL", "").strip().lower()
         if admin_email:
             conn.execute("UPDATE users SET is_admin=1, status='approved', plan='elite' WHERE email=?", (admin_email,))
@@ -371,6 +381,23 @@ def notify_admins(text: str) -> None:
         pass
 
 
+PLAN_PRICES = {"starter": 47, "pro": 97, "elite": 197}
+
+
+def get_setting(key: str, default: str = "") -> str:
+    with db() as conn:
+        row = conn.execute("SELECT value FROM settings WHERE key=?", (key,)).fetchone()
+    return row["value"] if row else os.environ.get(key.upper(), default)
+
+
+def subscription_expired(user_id: int) -> bool:
+    with db() as conn:
+        row = conn.execute("SELECT is_admin, plan_expires_at FROM users WHERE id=?", (user_id,)).fetchone()
+    if not row or row["is_admin"] or not row["plan_expires_at"]:
+        return False
+    return row["plan_expires_at"] < now_iso()
+
+
 def settle_due(user_id: int) -> None:
     with db() as conn:
         rows = conn.execute(
@@ -400,6 +427,13 @@ def worker(user_id: int) -> None:
     try:
         while _running.get(user_id):
             _last_cycle[user_id] = time.time()
+            if subscription_expired(user_id):
+                add_log(user_id, "Assinatura vencida: monitor pausado até a renovação.")
+                for _ in range(300):
+                    if not _running.get(user_id):
+                        break
+                    time.sleep(1)
+                continue
             config = apply_plan(user_id, get_config(user_id))
             settle_due(user_id)
             for asset in config["assets"]:
@@ -495,7 +529,7 @@ class Handler(BaseHTTPRequestHandler):
             self.send_json(401, {"detail": "Sessão expirada. Faça login novamente."})
             return None
         with db() as conn:
-            row = conn.execute("SELECT status FROM users WHERE id=?", (user["user_id"],)).fetchone()
+            row = conn.execute("SELECT status, is_admin, plan_expires_at FROM users WHERE id=?", (user["user_id"],)).fetchone()
         if not row:
             self.send_json(401, {"detail": "Sessão expirada. Faça login novamente."})
             return None
@@ -503,6 +537,9 @@ class Handler(BaseHTTPRequestHandler):
             detail = ("Seu cadastro aguarda autorização do administrador." if row["status"] == "pending"
                       else "Seu acesso não foi autorizado. Fale com o administrador.")
             self.send_json(403, {"detail": detail})
+            return None
+        if not row["is_admin"] and row["plan_expires_at"] and row["plan_expires_at"] < now_iso():
+            self.send_json(403, {"detail": "Sua assinatura venceu. Renove pelo Pix para voltar a acessar o painel."})
             return None
         return user
 
@@ -549,6 +586,9 @@ class Handler(BaseHTTPRequestHandler):
                 self.end_headers(); self.wfile.write(body); return
             if path == "/api/health":
                 return self.send_json(200, {"status": "healthy", "mode": "signals-for-manual-trading", "assets": supported_assets()})
+            if path == "/api/public/payment":
+                return self.send_json(200, {"pix_key": get_setting("pix_key"), "pix_name": get_setting("pix_name"),
+                                            "prices": PLAN_PRICES})
             user = self.require_user()
             if not user: return
             user_id = user["user_id"]
@@ -566,11 +606,11 @@ class Handler(BaseHTTPRequestHandler):
                     me = conn.execute("SELECT is_admin FROM users WHERE id=?", (user_id,)).fetchone()
                     if not me or not me["is_admin"]:
                         return self.send_json(403, {"detail": "Acesso restrito ao administrador."})
-                    rows = conn.execute("""SELECT u.id,u.email,u.is_admin,u.status,u.created_at,u.reset_requested_at,u.plan,
+                    rows = conn.execute("""SELECT u.id,u.email,u.is_admin,u.status,u.created_at,u.reset_requested_at,u.plan,u.plan_expires_at,
                         (SELECT COUNT(*) FROM paper_operations p WHERE p.user_id=u.id) operations
                         FROM users u ORDER BY CASE WHEN u.status='pending' THEN 0 ELSE 1 END, u.id""").fetchall()
                 return self.send_json(200, [{"user_id": r["id"], "email": r["email"], "is_admin": bool(r["is_admin"]),
-                                             "status": r["status"], "created_at": r["created_at"], "reset_requested_at": r["reset_requested_at"], "plan": r["plan"],
+                                             "status": r["status"], "created_at": r["created_at"], "reset_requested_at": r["reset_requested_at"], "plan": r["plan"], "plan_expires_at": r["plan_expires_at"],
                                              "operations": r["operations"]} for r in rows])
             if path == "/api/analysis":
                 asset = query.get("asset", ["EURUSD"])[0]
@@ -666,11 +706,14 @@ class Handler(BaseHTTPRequestHandler):
                             first_user = conn.execute("SELECT COUNT(*) AS cnt FROM users").fetchone()["cnt"] == 0
                             is_admin = 1 if first_user or email == os.environ.get("ADMIN_EMAIL", "").strip().lower() else 0
                             status = "approved" if is_admin else "pending"
-                            cursor = conn.execute("INSERT INTO users(email,password_hash,salt,created_at,is_admin,status) VALUES(?,?,?,?,?,?)",
-                                                  (email, hash_password(password, salt), salt.hex(), now_iso(), is_admin, status))
+                            desired = str(body.get("plan", "starter"))
+                            if desired not in PLAN_PRICES:
+                                desired = "starter"
+                            cursor = conn.execute("INSERT INTO users(email,password_hash,salt,created_at,is_admin,status,plan) VALUES(?,?,?,?,?,?,?)",
+                                                  (email, hash_password(password, salt), salt.hex(), now_iso(), is_admin, status, desired))
                             user_id = cursor.lastrowid
                             if status == "pending":
-                                notify_admins(f"👤 Novo cadastro pendente no IQ.NEXUS Market: {email}. Autorize ou recuse na aba Administração do painel.")
+                                notify_admins(f"👤 Novo cadastro pendente no IQ.NEXUS Market: {email} — plano {desired.capitalize()} (R$ {PLAN_PRICES[desired]}/mês). Confirme o Pix e autorize na aba Administração.")
                                 return self.send_json(201, {"message": "Cadastro recebido! Aguarde a autorização do administrador para acessar o painel.",
                                                             "status": "pending"})
                     except Exception as exc:
@@ -686,6 +729,8 @@ class Handler(BaseHTTPRequestHandler):
                         return self.send_json(403, {"detail": "Seu cadastro ainda aguarda autorização do administrador."})
                     if row["status"] != "approved":
                         return self.send_json(403, {"detail": "Seu acesso não foi autorizado. Fale com o administrador."})
+                    if not row["is_admin"] and row["plan_expires_at"] and row["plan_expires_at"] < now_iso():
+                        return self.send_json(403, {"detail": "Sua assinatura venceu. Renove pelo Pix para voltar a acessar o painel."})
                     user_id = row["id"]
                 with db() as conn:
                     row = conn.execute("SELECT is_admin FROM users WHERE id=?", (user_id,)).fetchone()
@@ -776,6 +821,35 @@ class Handler(BaseHTTPRequestHandler):
                     if cursor.rowcount == 0:
                         return self.send_json(404, {"detail": "Usuário não encontrado."})
                 return self.send_json(200, {"message": f"Plano atualizado para {plan.capitalize()}."})
+            if path == "/api/admin/renew":
+                with db() as conn:
+                    me = conn.execute("SELECT is_admin FROM users WHERE id=?", (user_id,)).fetchone()
+                    if not me or not me["is_admin"]:
+                        return self.send_json(403, {"detail": "Acesso restrito ao administrador."})
+                    target = int(body.get("user_id", 0))
+                    days = max(1, min(366, int(body.get("days", 30))))
+                    row = conn.execute("SELECT plan_expires_at FROM users WHERE id=?", (target,)).fetchone()
+                    if not row:
+                        return self.send_json(404, {"detail": "Usuário não encontrado."})
+                    from datetime import timedelta
+                    base = datetime.now(timezone.utc)
+                    if row["plan_expires_at"]:
+                        current = datetime.fromisoformat(row["plan_expires_at"])
+                        if current > base:
+                            base = current
+                    expires = (base + timedelta(days=days)).isoformat()
+                    conn.execute("UPDATE users SET plan_expires_at=?, status='approved', expiry_alerted_on=NULL WHERE id=?",
+                                 (expires, target))
+                return self.send_json(200, {"message": f"Assinatura renovada por {days} dias, até {expires[:10]}.", "plan_expires_at": expires})
+            if path == "/api/admin/settings":
+                with db() as conn:
+                    me = conn.execute("SELECT is_admin FROM users WHERE id=?", (user_id,)).fetchone()
+                    if not me or not me["is_admin"]:
+                        return self.send_json(403, {"detail": "Acesso restrito ao administrador."})
+                    for key in ("pix_key", "pix_name"):
+                        if key in body:
+                            conn.execute("INSERT OR REPLACE INTO settings(key,value) VALUES(?,?)", (key, str(body[key]).strip()))
+                return self.send_json(200, {"message": "Dados de pagamento salvos."})
             if path == "/api/config":
                 current = get_config(user_id)
                 if not body.get("telegram_token"):
@@ -857,6 +931,19 @@ def watchdog() -> None:
                     start_worker(uid)
                 else:
                     _alerted_stale.discard(uid)
+            with db() as conn:
+                soon = conn.execute("""SELECT id,email,plan,plan_expires_at,expiry_alerted_on FROM users
+                    WHERE is_admin=0 AND plan_expires_at IS NOT NULL""").fetchall()
+            today = datetime.now(timezone.utc).date().isoformat()
+            for u in soon:
+                days_left = (datetime.fromisoformat(u["plan_expires_at"]).date() - datetime.now(timezone.utc).date()).days
+                if days_left <= 3 and u["expiry_alerted_on"] != today:
+                    with db() as conn:
+                        conn.execute("UPDATE users SET expiry_alerted_on=? WHERE id=?", (today, u["id"]))
+                    if days_left < 0:
+                        notify_admins(f"🚨 Assinatura vencida: {u['email']} (plano {u['plan'].capitalize()}). Acesso pausado até renovar.")
+                    else:
+                        notify_admins(f"⏰ Assinatura de {u['email']} (plano {u['plan'].capitalize()}) vence em {days_left} dia(s), em {u['plan_expires_at'][:10]}.")
         except Exception as exc:
             print(f"Watchdog: {exc}")
 
