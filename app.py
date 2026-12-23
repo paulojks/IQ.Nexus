@@ -246,6 +246,15 @@ def init_db() -> None:
             reasons_json TEXT NOT NULL,
             FOREIGN KEY(user_id) REFERENCES users(id)
         );
+        CREATE TABLE IF NOT EXISTS price_alerts (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            user_id INTEGER NOT NULL,
+            asset TEXT NOT NULL,
+            condition TEXT NOT NULL,
+            price REAL NOT NULL,
+            created_at TEXT NOT NULL,
+            triggered_at TEXT
+        );
         CREATE TABLE IF NOT EXISTS settings (
             key TEXT PRIMARY KEY,
             value TEXT NOT NULL
@@ -388,8 +397,8 @@ def send_telegram(config: dict, text: str) -> None:
 
 def make_backup() -> tuple[bytes, dict]:
     """Dump JSON de todas as tabelas, para restaurar em caso de perda do banco."""
-    tables = ["users", "user_config", "paper_operations", "settings"]
-    assert all(t in {"users", "user_config", "paper_operations", "settings"} for t in tables)
+    tables = ["users", "user_config", "paper_operations", "settings", "price_alerts"]
+    assert all(t in {"users", "user_config", "paper_operations", "settings", "price_alerts"} for t in tables)
     dump = {"generated_at": now_iso(), "tables": {}}
     counts = {}
     with db() as conn:
@@ -771,6 +780,11 @@ class Handler(BaseHTTPRequestHandler):
                                  f"{(f"{r['change_percent']:.4f}" if r['change_percent'] is not None else '-'):>9}  {result}")
                 lines += ["", "Sinais gerados por indicadores tecnicos. Nao ha garantia de resultado."]
                 return self.send_file(make_pdf(lines), "application/pdf", f"iq-nexus-sinais-{stamp}.pdf")
+            if path == "/api/alerts":
+                with db() as conn:
+                    rows = conn.execute("SELECT * FROM price_alerts WHERE user_id=? ORDER BY id DESC LIMIT 50",
+                                        (user_id,)).fetchall()
+                return self.send_json(200, [dict(r) for r in rows])
             if path == "/api/operations/stats":
                 settle_due(user_id)
                 with db() as conn:
@@ -984,6 +998,27 @@ class Handler(BaseHTTPRequestHandler):
                         if key in body:
                             conn.execute("INSERT OR REPLACE INTO settings(key,value) VALUES(?,?)", (key, str(body[key]).strip()))
                 return self.send_json(200, {"message": "Dados de pagamento salvos."})
+            if path == "/api/alerts":
+                asset = str(body.get("asset", "")).upper()
+                condition = str(body.get("condition", ""))
+                try:
+                    price = float(body.get("price", 0))
+                except Exception:
+                    price = 0
+                if asset not in supported_assets() or condition not in ("above", "below") or price <= 0:
+                    return self.send_json(400, {"detail": "Escolha um ativo válido, condição e preço maior que zero."})
+                with db() as conn:
+                    cursor = conn.execute(
+                        "INSERT INTO price_alerts(user_id,asset,condition,price,created_at) VALUES(?,?,?,?,?)",
+                        (user_id, asset, condition, price, now_iso()))
+                    alert_id = cursor.lastrowid
+                return self.send_json(201, {"message": "Alerta criado. Você recebe no Telegram quando o preço tocar o nível.",
+                                            "id": alert_id})
+            if path == "/api/alerts/delete":
+                with db() as conn:
+                    conn.execute("DELETE FROM price_alerts WHERE id=? AND user_id=?",
+                                 (int(body.get("id", 0)), user_id))
+                return self.send_json(200, {"message": "Alerta removido."})
             if path == "/api/config":
                 current = get_config(user_id)
                 if not body.get("telegram_token"):
@@ -1035,10 +1070,38 @@ def resume_monitors() -> None:
         print(f"Não foi possível retomar monitores: {exc}")
 
 
+def check_price_alerts() -> None:
+    with db() as conn:
+        alerts = conn.execute("SELECT * FROM price_alerts WHERE triggered_at IS NULL").fetchall()
+    for alert in alerts:
+        try:
+            candles = fetch_candles(alert["asset"], "5m")
+            price = candles[-1]["close"]
+        except Exception:
+            continue
+        hit = price >= alert["price"] if alert["condition"] == "above" else price <= alert["price"]
+        if not hit:
+            continue
+        with db() as conn:
+            conn.execute("UPDATE price_alerts SET triggered_at=? WHERE id=?", (now_iso(), alert["id"]))
+        direction = "acima de" if alert["condition"] == "above" else "abaixo de"
+        message = (f"🔔 IQ.NEXUS — ALERTA DE PREÇO\n{alert['asset']} está {direction} "
+                   f"{alert['price']:.5f} (agora: {price:.5f}).")
+        try:
+            send_telegram(get_config(alert["user_id"]), message)
+        except Exception:
+            pass
+        add_log(alert["user_id"], message.replace("\n", " | "))
+
+
 def watchdog() -> None:
     """Vigia monitores ligados: se um parar ou travar, avisa e religa."""
     while True:
         time.sleep(60)
+        try:
+            check_price_alerts()
+        except Exception as exc:
+            print(f"Alertas de preço: {exc}")
         try:
             daily_backup()
         except Exception as exc:
