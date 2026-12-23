@@ -142,6 +142,18 @@ Nenhuma credencial de corretora é pedida ou armazenada. O IQ.NEXUS não executa
 <div class="card"><div class="muted">Assertividade dos sinais</div><div class="big" id="stats">—</div><div id="statsDetail" class="muted"></div></div>
 </div>
 <div class="card" id="signalCard"><h2>Sinal atual</h2><div id="signalBody" class="muted">Analise um ativo para ver o sinal. Com o monitor ligado, os sinais fortes são registrados e enviados ao Telegram automaticamente.</div></div>
+<div class="card"><h2>Meu diário de operações</h2>
+<p class="muted">Registre as operações que você fez e acompanhe seu resultado pessoal.</p>
+<div class="grid">
+<div><label>Ativo</label><select id="jAsset"></select></div>
+<div><label>Direção</label><select id="jDir"><option>COMPRA</option><option>VENDA</option></select></div>
+<div><label>Valor (R$)</label><input id="jAmount" type="number" step="any" placeholder="Ex.: 20"></div>
+<div><label>Resultado</label><select id="jResult"><option value="win">✅ Acerto</option><option value="loss">❌ Erro</option></select></div>
+<div><label>Lucro/prejuízo (R$)</label><input id="jProfit" type="number" step="any" placeholder="Ex.: 17 ou -20"></div>
+</div>
+<button onclick="addJournal()">Registrar operação</button>
+<div id="journalSummary" style="margin-top:12px"></div>
+<div id="journalList"></div></div>
 <div class="card"><h2>Calculadora de gestão de banca</h2>
 <div class="grid">
 <div><label>Sua banca (R$)</label><input id="bank" type="number" value="1000" min="0" oninput="calcBank()"></div>
@@ -228,11 +240,16 @@ async function loadAlerts(){try{const list=await req('GET','/api/alerts');
 $('alertList').innerHTML=list.length?list.map(a=>`<p>${a.triggered_at?'✅':'🔔'} <b>${a.asset}</b> ${a.condition==='above'?'acima de':'abaixo de'} <b>${a.price}</b> ${a.triggered_at?'<span class="muted">(disparado)</span>':''} <button class="secondary" style="padding:4px 9px" onclick="deleteAlert(${a.id})">Remover</button></p>`).join(''):'<p class="muted">Nenhum alerta criado.</p>'}catch(e){}}
 async function createAlert(){try{alert((await req('POST','/api/alerts',{asset:$('alertAsset').value,condition:$('alertCond').value,price:+$('alertPrice').value})).message);loadAlerts()}catch(e){alert(e.message)}}
 async function deleteAlert(id){await req('POST','/api/alerts/delete',{id});loadAlerts()}
+async function loadJournal(){try{const d=await req('GET','/api/journal');
+$('journalSummary').innerHTML=d.total?`<p><b>${d.total}</b> operações · <b>${d.winrate}%</b> de acerto pessoal · resultado <b class="${d.profit>=0?'green':'red'}">${d.profit>=0?'+':'−'}R$ ${Math.abs(d.profit).toFixed(2).replace('.',',')}</b></p>`:'<p class="muted">Nenhuma operação registrada ainda.</p>';
+$('journalList').innerHTML=d.entries.slice(0,10).map(e=>`<p>${e.result==='win'?'✅':'❌'} <b>${e.asset}</b> ${e.direction} · R$ ${e.amount} · <span class="${e.profit>=0?'green':'red'}">${e.profit>=0?'+':'−'}R$ ${Math.abs(e.profit).toFixed(2).replace('.',',')}</span> <button class="secondary" style="padding:4px 9px" onclick="deleteJournal(${e.id})">Remover</button></p>`).join('')}catch(e){}}
+async function addJournal(){try{alert((await req('POST','/api/journal',{asset:$('jAsset').value,direction:$('jDir').value,amount:+$('jAmount').value,result:$('jResult').value,profit:+$('jProfit').value})).message);loadJournal()}catch(e){alert(e.message)}}
+async function deleteJournal(id){await req('POST','/api/journal/delete',{id});loadJournal()}
 let deferredInstall=null;
 window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();deferredInstall=e;const b=document.getElementById('installBtn');if(b)b.classList.remove('hidden')});
 async function installApp(){if(!deferredInstall)return;deferredInstall.prompt();await deferredInstall.userChoice;deferredInstall=null;document.getElementById('installBtn').classList.add('hidden')}
 if('serviceWorker' in navigator){navigator.serviceWorker.register('/sw.js').catch(()=>{})}
-async function boot(){try{const me=await req('GET','/api/me');$('whoami').textContent=me.email+(me.is_admin?' · ADM':'')+(me.plan?' · Plano '+me.plan[0].toUpperCase()+me.plan.slice(1):'');$('logoutBtn').classList.remove('hidden')}catch(e){logout();return}const h=await req('GET','/api/health');$('asset').innerHTML=h.assets.map(a=>`<option ${a==='EURUSD'?'selected':''}>${a}</option>`).join('');$('alertAsset').innerHTML=h.assets.map(a=>`<option>${a}</option>`).join('');loadAlerts();$('auth').classList.add('hidden');$('landing').classList.add('hidden');$('app').classList.remove('hidden');await loadConfig();await loadAdmin();await analyze();await refresh();calcBank();setInterval(refresh,15000);setInterval(()=>{if(!document.hidden&&!document.getElementById('tab-dashboard').classList.contains('hidden'))analyze()},15000)}
+async function boot(){try{const me=await req('GET','/api/me');$('whoami').textContent=me.email+(me.is_admin?' · ADM':'')+(me.plan?' · Plano '+me.plan[0].toUpperCase()+me.plan.slice(1):'');$('logoutBtn').classList.remove('hidden')}catch(e){logout();return}const h=await req('GET','/api/health');$('asset').innerHTML=h.assets.map(a=>`<option ${a==='EURUSD'?'selected':''}>${a}</option>`).join('');$('alertAsset').innerHTML=h.assets.map(a=>`<option>${a}</option>`).join('');$('jAsset').innerHTML=h.assets.map(a=>`<option>${a}</option>`).join('');loadAlerts();loadJournal();$('auth').classList.add('hidden');$('landing').classList.add('hidden');$('app').classList.remove('hidden');await loadConfig();await loadAdmin();await analyze();await refresh();calcBank();setInterval(refresh,15000);setInterval(()=>{if(!document.hidden&&!document.getElementById('tab-dashboard').classList.contains('hidden'))analyze()},15000)}
 async function loadConfig(){const c=await req('GET','/api/config');$('assets').value=c.assets.join(',');$('timeframe').value=c.timeframe;$('interval').value=c.interval_seconds;$('simMinutes').value=c.simulation_minutes;$('minScore').value=c.min_score;$('tgChat').value=c.telegram_chat_id||'';$('tgToken').placeholder=c.telegram_token_set?'Token já salvo — vazio mantém':'Opcional'}
 async function analyze(){try{const a=await req('GET',`/api/analysis?asset=${$('asset').value}&timeframe=${$('timeframe').value}`);$('price').textContent=a.price.toFixed(a.price<10?5:2);$('direction').innerHTML=`<b class="${a.direction==='COMPRA'?'green':a.direction==='VENDA'?'red':'yellow'}">${a.direction}</b> · ${a.asset} ${a.timeframe}`;$('score').textContent=(a.score>0?'+':'')+a.score;$('confidence').textContent='Confiança '+a.confidence;$('indicators').textContent=`Fonte: ${a.source} · ADX ${a.adx?a.adx.toFixed(0):'—'} · Tendência ${a.trend||'—'} · Timeframe maior ${a.confluence||'—'} · RSI ${a.rsi.toFixed(1)} · MACD hist. ${a.macd_histogram.toFixed(6)} · EMA9 ${a.ema_fast.toFixed(5)} · EMA21 ${a.ema_slow.toFixed(5)} · Bollinger ${a.bollinger_lower.toFixed(5)} / ${a.bollinger_middle.toFixed(5)} / ${a.bollinger_upper.toFixed(5)}`;$('reasons').innerHTML=a.reasons.map(r=>`<li>${r}</li>`).join('');draw(a.candles,a);renderSignal(a);$('updatedAt').textContent='· atualizado '+new Date().toLocaleTimeString('pt-BR')}catch(e){$('direction').textContent=e.message}}
 let chartState=null;

@@ -246,6 +246,16 @@ def init_db() -> None:
             reasons_json TEXT NOT NULL,
             FOREIGN KEY(user_id) REFERENCES users(id)
         );
+        CREATE TABLE IF NOT EXISTS journal (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            user_id INTEGER NOT NULL,
+            asset TEXT NOT NULL,
+            direction TEXT NOT NULL,
+            amount REAL NOT NULL,
+            result TEXT NOT NULL,
+            profit REAL NOT NULL,
+            created_at TEXT NOT NULL
+        );
         CREATE TABLE IF NOT EXISTS price_alerts (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             user_id INTEGER NOT NULL,
@@ -398,8 +408,8 @@ def send_telegram(config: dict, text: str) -> None:
 
 def make_backup() -> tuple[bytes, dict]:
     """Dump JSON de todas as tabelas, para restaurar em caso de perda do banco."""
-    tables = ["users", "user_config", "paper_operations", "settings", "price_alerts"]
-    assert all(t in {"users", "user_config", "paper_operations", "settings", "price_alerts"} for t in tables)
+    tables = ["users", "user_config", "paper_operations", "settings", "price_alerts", "journal"]
+    assert all(t in {"users", "user_config", "paper_operations", "settings", "price_alerts", "journal"} for t in tables)
     dump = {"generated_at": now_iso(), "tables": {}}
     counts = {}
     with db() as conn:
@@ -791,6 +801,17 @@ class Handler(BaseHTTPRequestHandler):
                                  f"{(f"{r['change_percent']:.4f}" if r['change_percent'] is not None else '-'):>9}  {result}")
                 lines += ["", "Sinais gerados por indicadores tecnicos. Nao ha garantia de resultado."]
                 return self.send_file(make_pdf(lines), "application/pdf", f"iq-nexus-sinais-{stamp}.pdf")
+            if path == "/api/journal":
+                with db() as conn:
+                    rows = conn.execute("SELECT * FROM journal WHERE user_id=? ORDER BY id DESC LIMIT 100",
+                                        (user_id,)).fetchall()
+                entries = [dict(r) for r in rows]
+                wins = sum(1 for e in entries if e["result"] == "win")
+                total = len(entries)
+                return self.send_json(200, {"entries": entries, "total": total, "wins": wins,
+                                            "losses": total - wins,
+                                            "winrate": round(wins / total * 100, 1) if total else 0,
+                                            "profit": round(sum(e["profit"] for e in entries), 2)})
             if path == "/api/alerts":
                 with db() as conn:
                     rows = conn.execute("SELECT * FROM price_alerts WHERE user_id=? ORDER BY id DESC LIMIT 50",
@@ -1009,6 +1030,31 @@ class Handler(BaseHTTPRequestHandler):
                         if key in body:
                             conn.execute("INSERT OR REPLACE INTO settings(key,value) VALUES(?,?)", (key, str(body[key]).strip()))
                 return self.send_json(200, {"message": "Dados de pagamento salvos."})
+            if path == "/api/journal":
+                asset = str(body.get("asset", "")).upper()
+                direction = str(body.get("direction", ""))
+                result = str(body.get("result", ""))
+                try:
+                    amount = float(body.get("amount", 0))
+                    profit = float(body.get("profit", 0))
+                except Exception:
+                    amount, profit = 0, 0
+                if asset not in supported_assets() or direction not in ("COMPRA", "VENDA") \
+                        or result not in ("win", "loss") or amount <= 0:
+                    return self.send_json(400, {"detail": "Confira ativo, direção, valor e resultado da operação."})
+                if result == "loss" and profit > 0:
+                    profit = -profit
+                with db() as conn:
+                    cursor = conn.execute(
+                        "INSERT INTO journal(user_id,asset,direction,amount,result,profit,created_at) VALUES(?,?,?,?,?,?,?)",
+                        (user_id, asset, direction, amount, result, profit, now_iso()))
+                    entry_id = cursor.lastrowid
+                return self.send_json(201, {"message": "Operação registrada no diário.", "id": entry_id})
+            if path == "/api/journal/delete":
+                with db() as conn:
+                    conn.execute("DELETE FROM journal WHERE id=? AND user_id=?",
+                                 (int(body.get("id", 0)), user_id))
+                return self.send_json(200, {"message": "Registro removido."})
             if path == "/api/alerts":
                 asset = str(body.get("asset", "")).upper()
                 condition = str(body.get("condition", ""))
