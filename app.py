@@ -13,7 +13,9 @@ import json
 import os
 import secrets
 import sqlite3
+import struct
 import threading
+import zlib
 import time
 import urllib.parse
 import urllib.request
@@ -52,6 +54,34 @@ def now_iso() -> str:
 
 DATABASE_URL = os.environ.get("DATABASE_URL", "").strip()
 USE_POSTGRES = DATABASE_URL.startswith(("postgres://", "postgresql://"))
+
+
+def make_icon(size: int) -> bytes:
+    """Ícone PNG do app gerado sem dependências: gráfico amarelo em fundo escuro."""
+    bg, yellow, green = (7, 11, 20), (245, 197, 24), (34, 197, 94)
+    pts = [(10 / 64 * size, 44 / 64 * size), (24 / 64 * size, 30 / 64 * size),
+           (34 / 64 * size, 38 / 64 * size), (52 / 64 * size, 16 / 64 * size)]
+    width = max(3.0, 6 / 64 * size)
+    def dist_segment(px, py, a, b):
+        ax, ay = a; bx, by = b
+        dx, dy = bx - ax, by - ay
+        t = max(0.0, min(1.0, ((px - ax) * dx + (py - ay) * dy) / (dx * dx + dy * dy)))
+        return ((px - (ax + t * dx)) ** 2 + (py - (ay + t * dy)) ** 2) ** 0.5
+    raw = bytearray()
+    for y in range(size):
+        raw.append(0)
+        for x in range(size):
+            color = bg
+            if min(dist_segment(x, y, pts[i], pts[i + 1]) for i in range(3)) <= width / 2:
+                color = yellow
+            if ((x - pts[3][0]) ** 2 + (y - pts[3][1]) ** 2) ** 0.5 <= 5 / 64 * size:
+                color = green
+            raw += bytes(color)
+    def chunk(tag: bytes, data: bytes) -> bytes:
+        return struct.pack(">I", len(data)) + tag + data + struct.pack(">I", zlib.crc32(tag + data) & 0xFFFFFFFF)
+    ihdr = struct.pack(">IIBBBBB", size, size, 8, 2, 0, 0, 0)
+    return (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", ihdr)
+            + chunk(b"IDAT", zlib.compress(bytes(raw))) + chunk(b"IEND", b""))
 
 
 def make_pdf(lines: list[str]) -> bytes:
@@ -500,6 +530,17 @@ class Handler(BaseHTTPRequestHandler):
         parsed = urllib.parse.urlparse(self.path)
         path, query = parsed.path, urllib.parse.parse_qs(parsed.query)
         try:
+            if path in ("/manifest.json", "/sw.js"):
+                name = path.lstrip("/")
+                body = (ROOT / "static" / name).read_bytes()
+                self.send_response(200)
+                self.send_header("Content-Type", "application/manifest+json" if name.endswith(".json") else "text/javascript")
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+                return
+            if path in ("/icon-192.png", "/icon-512.png"):
+                return self.send_file(make_icon(int(path.split("-")[1].split(".")[0])), "image/png", path.lstrip("/"))
             if path in ("/", "/index.html"):
                 body = (ROOT / "static" / "index.html").read_bytes()
                 self.send_response(200)
