@@ -164,6 +164,9 @@ Nenhuma credencial de corretora é pedida ou armazenada. O IQ.NEXUS não executa
 <label>Chave Pix</label><input id="pixKeyInput" placeholder="e-mail, telefone, CPF ou chave aleatória">
 <label>Nome do recebedor</label><input id="pixNameInput" placeholder="Seu nome ou empresa">
 <button onclick="savePix()">Salvar dados de pagamento</button></div>
+<div class="card"><h2>Backup do banco</h2><p class="muted">Todo dia o sistema envia um backup completo (contas, configurações e histórico de sinais) para o seu Telegram. Você também pode baixar ou enviar agora.</p>
+<button class="secondary" onclick="downloadBackup()">⬇ Baixar backup</button>
+<button class="secondary" onclick="sendBackup()">Enviar para meu Telegram</button></div>
 <div class="card" id="adminCard"><h2>Administração</h2><p class="muted">Novos cadastros ficam pendentes até você autorizar. Gerencie também quem é administrador.</p><table><thead><tr><th>#</th><th>E-mail</th><th>Status</th><th>Plano</th><th>Vencimento</th><th>Sinais</th><th>ADM</th><th></th></tr></thead><tbody id="adminUsers"></tbody></table></div>
 </div>
 <p class="muted">⚠️ Os sinais são gerados automaticamente por indicadores técnicos (RSI, MACD, Bollinger, EMAs) a partir de dados públicos, que podem atrasar ou divergir da cotação da sua plataforma. Não há garantia de resultado. Opere por sua conta e risco, com gestão de banca.</p>
@@ -180,6 +183,8 @@ $('payText').textContent=d.pix_name?`Recebedor: ${d.pix_name}`:'';
 $('payBox').classList.remove('hidden')}catch(e){}
 document.getElementById('auth').scrollIntoView({behavior:'smooth'})}
 function copyPix(){navigator.clipboard&&navigator.clipboard.writeText($('pixKey').textContent)}
+async function downloadBackup(){const r=await fetch('/api/admin/backup',{headers:{Authorization:'Bearer '+token}});if(!r.ok){alert('Erro ao baixar backup');return}const b=await r.blob();const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download='iq-nexus-backup.json';a.click()}
+async function sendBackup(){try{alert((await req('POST','/api/admin/backup/send',{})).message)}catch(e){alert(e.message)}}
 async function renew(id){try{alert((await req('POST','/api/admin/renew',{user_id:id,days:30})).message);loadAdmin()}catch(e){alert(e.message)}}
 async function savePix(){try{alert((await req('POST','/api/admin/settings',{pix_key:$('pixKeyInput').value,pix_name:$('pixNameInput').value})).message)}catch(e){alert(e.message)}}
 async function auth(kind){try{const d=await req('POST','/api/auth/'+kind,{email:$('email').value,password:$('password').value,plan:chosenPlan});if(d.status==='pending'){$('authMsg').textContent='✅ '+d.message;return}token=d.token;localStorage.setItem('iqnexus_token',token);boot()}catch(e){$('authMsg').textContent=e.message}}
