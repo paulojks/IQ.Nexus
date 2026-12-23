@@ -20,7 +20,7 @@ pre{white-space:pre-wrap;max-height:300px;overflow:auto;background:#080e1a;paddi
 .hero{text-align:center;padding:44px 20px 30px}
 .hero h2{font-size:38px;margin:0 0 12px;line-height:1.15}
 .hero p{color:var(--muted);font-size:17px;max-width:640px;margin:0 auto 20px}
-.plan{position:relative}.plan .price{font-size:32px;font-weight:900}.plan ul{color:var(--muted);padding-left:18px;line-height:1.9}
+.plan{position:relative}.plan .price{font-size:32px;font-weight:900}.plan .old{color:var(--muted);text-decoration:line-through;font-size:17px}.plan .founder{color:var(--green);font-weight:800;font-size:13px;text-transform:uppercase;letter-spacing:.04em}.plan ul{color:var(--muted);padding-left:18px;line-height:1.9}
 .plan.popular{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent),0 12px 32px rgba(245,197,24,.12)}
 .plan .badge{position:absolute;top:-11px;right:16px}
 .benefits .card{margin-bottom:0}.benefits h3{margin:0 0 6px}.benefits p{margin:0}
@@ -72,11 +72,12 @@ RSI 31.2
 • Preço esticado abaixo da banda inferior
 • RSI em sobrevenda: tendência de voltar à média
 Confira o preço na sua plataforma antes de operar.</pre></div>
-<h2 id="planos" style="text-align:center;margin:34px 0 16px">Planos</h2>
+<h2 id="planos" style="text-align:center;margin:34px 0 6px">Planos</h2>
+<p class="muted" style="text-align:center;max-width:620px;margin:0 auto 16px">🎉 <b style="color:var(--text)">Preço de fundador</b> para as primeiras vagas — o valor fica travado enquanto você mantiver a assinatura. E você tem <b style="color:var(--text)">7 dias de garantia</b>: se não gostar, cancela sem custo.</p>
 <div class="grid">
-<div class="card plan"><h3>Starter</h3><div class="price">R$ 97<span class="muted" style="font-size:15px">/mês</span></div><ul><li>Sinais de forex e ouro</li><li>Alertas no Telegram</li><li>Histórico de assertividade</li></ul><button class="secondary" onclick="document.getElementById('auth').scrollIntoView({behavior:'smooth'})">Começar</button></div>
-<div class="card plan popular"><span class="badge">POPULAR</span><h3>Pro</h3><div class="price">R$ 197<span class="muted" style="font-size:15px">/mês</span></div><ul><li>Tudo do Starter</li><li>Cripto em tempo real (BTC, ETH)</li><li>Todos os timeframes</li></ul><button onclick="document.getElementById('auth').scrollIntoView({behavior:'smooth'})">Começar</button></div>
-<div class="card plan"><h3>Elite</h3><div class="price">R$ 347<span class="muted" style="font-size:15px">/mês</span></div><ul><li>Tudo do Pro</li><li>Score mínimo personalizado</li><li>Suporte prioritário</li></ul><button class="secondary" onclick="document.getElementById('auth').scrollIntoView({behavior:'smooth'})">Começar</button></div>
+<div class="card plan"><h3>Starter</h3><div class="founder">Preço de fundador</div><div class="price">R$ 47<span class="muted" style="font-size:15px">/mês</span> <span class="old">R$ 97</span></div><ul><li>Sinais de forex e ouro</li><li>Alertas no Telegram</li><li>Histórico de assertividade</li></ul><button class="secondary" onclick="document.getElementById('auth').scrollIntoView({behavior:'smooth'})">Começar</button></div>
+<div class="card plan popular"><span class="badge">POPULAR</span><h3>Pro</h3><div class="founder">Preço de fundador</div><div class="price">R$ 97<span class="muted" style="font-size:15px">/mês</span> <span class="old">R$ 197</span></div><ul><li>Tudo do Starter</li><li>Cripto em tempo real (BTC, ETH)</li><li>Todos os timeframes</li></ul><button onclick="document.getElementById('auth').scrollIntoView({behavior:'smooth'})">Começar</button></div>
+<div class="card plan"><h3>Elite</h3><div class="founder">Preço de fundador</div><div class="price">R$ 197<span class="muted" style="font-size:15px">/mês</span> <span class="old">R$ 347</span></div><ul><li>Tudo do Pro</li><li>Score mínimo personalizado</li><li>Suporte prioritário</li></ul><button class="secondary" onclick="document.getElementById('auth').scrollIntoView({behavior:'smooth'})">Começar</button></div>
 </div>
 <footer>
 <strong style="color:var(--text)">IQ.NEXUS Market</strong> · Sinais de mercado para operação manual<br>
