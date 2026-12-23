@@ -52,6 +52,46 @@ DATABASE_URL = os.environ.get("DATABASE_URL", "").strip()
 USE_POSTGRES = DATABASE_URL.startswith(("postgres://", "postgresql://"))
 
 
+def make_pdf(lines: list[str]) -> bytes:
+    def esc(text: str) -> str:
+        return text.replace("\\", "/").replace("(", "[").replace(")", "]").encode("latin-1", "replace").decode("latin-1")
+    pages = [lines[i:i + 48] for i in range(0, max(len(lines), 1), 48)] or [[]]
+    objects: list[bytes] = []
+    def add(obj: bytes) -> int:
+        objects.append(obj)
+        return len(objects)
+    font_id = add(b"<< /Type /Font /Subtype /Type1 /BaseFont /Courier >>")
+    page_ids = []
+    for page in pages:
+        content = ["BT /F1 10 Tf 40 800 Td 14 TL"]
+        for line in page:
+            content.append(f"({esc(line)}) Tj T*")
+        content.append("ET")
+        stream = "\n".join(content).encode("latin-1", "replace")
+        content_id = add(b"<< /Length " + str(len(stream)).encode() + b" >>\nstream\n" + stream + b"\nendstream")
+        page_ids.append((content_id, None))
+    pages_id_placeholder = len(objects) + len(page_ids) + 1
+    final_page_ids = []
+    for content_id, _ in page_ids:
+        pid = add(f"<< /Type /Page /Parent {pages_id_placeholder} 0 R /MediaBox [0 0 595 842] /Contents {content_id} 0 R /Resources << /Font << /F1 {font_id} 0 R >> >> >>".encode())
+        final_page_ids.append(pid)
+    kids = " ".join(f"{pid} 0 R" for pid in final_page_ids)
+    pages_id = add(f"<< /Type /Pages /Kids [{kids}] /Count {len(final_page_ids)} >>".encode())
+    catalog_id = add(f"<< /Type /Catalog /Pages {pages_id} 0 R >>".encode())
+    out = bytearray(b"%PDF-1.4\n")
+    offsets = []
+    for i, obj in enumerate(objects, 1):
+        offsets.append(len(out))
+        out += f"{i} 0 obj\n".encode() + obj + b"\nendobj\n"
+    xref = len(out)
+    out += f"xref\n0 {len(objects) + 1}\n".encode()
+    out += b"0000000000 65535 f \n"
+    for off in offsets:
+        out += f"{off:010d} 00000 n \n".encode()
+    out += f"trailer\n<< /Size {len(objects) + 1} /Root {catalog_id} 0 R >>\nstartxref\n{xref}\n%%EOF".encode()
+    return bytes(out)
+
+
 class _Cursor:
     def __init__(self, cursor, lastrowid=None):
         self._cursor = cursor
@@ -389,6 +429,14 @@ class Handler(BaseHTTPRequestHandler):
             self.send_header("Content-Length", "0")
             self.end_headers()
 
+    def send_file(self, body: bytes, content_type: str, filename: str) -> None:
+        self.send_response(200)
+        self.send_header("Content-Type", content_type)
+        self.send_header("Content-Disposition", f'attachment; filename="{filename}"')
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
     def do_GET(self):
         parsed = urllib.parse.urlparse(self.path)
         path, query = parsed.path, urllib.parse.parse_qs(parsed.query)
@@ -436,6 +484,35 @@ class Handler(BaseHTTPRequestHandler):
                 with db() as conn:
                     rows = conn.execute("SELECT * FROM paper_operations WHERE user_id=? ORDER BY id DESC LIMIT 100", (user_id,)).fetchall()
                 return self.send_json(200, [dict(r) for r in rows])
+            if path in ("/api/operations/export.csv", "/api/operations/export.pdf"):
+                settle_due(user_id)
+                with db() as conn:
+                    rows = conn.execute("SELECT * FROM paper_operations WHERE user_id=? ORDER BY id", (user_id,)).fetchall()
+                stamp = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+                if path.endswith(".csv"):
+                    lines = ["id;ativo;timeframe;direcao;score;entrada;saida;variacao_pct;resultado;inicio;fim"]
+                    for r in rows:
+                        result = {"win": "acerto", "loss": "erro"}.get(r["result"], "em validade")
+                        lines.append(";".join(str(x) for x in [r["id"], r["asset"], r["timeframe"], r["direction"], r["score"],
+                                     r["entry_price"], r["exit_price"] if r["exit_price"] is not None else "",
+                                     r["change_percent"] if r["change_percent"] is not None else "", result,
+                                     r["entry_time"], r["exit_time"]]))
+                    return self.send_file(("﻿" + "\n".join(lines)).encode("utf-8"), "text/csv; charset=utf-8",
+                                          f"iq-nexus-sinais-{stamp}.csv")
+                wins = sum(1 for r in rows if r["result"] == "win")
+                losses = sum(1 for r in rows if r["result"] == "loss")
+                closed = wins + losses
+                lines = ["IQ.NEXUS Market - Historico de sinais", f"Exportado em {stamp} (UTC)",
+                         f"Sinais: {len(rows)} | Acertos: {wins} | Erros: {losses} | "
+                         f"Assertividade: {round(wins / closed * 100, 1) if closed else 0}%", "",
+                         f"{'#':>5} {'Ativo':<8} {'TF':<4} {'Direcao':<8} {'Score':>5} {'Entrada':>12} {'Saida':>12} {'Var%':>9}  Resultado"]
+                for r in rows:
+                    result = {"win": "acerto", "loss": "erro"}.get(r["result"], "em validade")
+                    lines.append(f"{r['id']:>5} {r['asset']:<8} {r['timeframe']:<4} {r['direction']:<8} {r['score']:>5} "
+                                 f"{r['entry_price']:>12} {str(r['exit_price'] if r['exit_price'] is not None else '-'):>12} "
+                                 f"{(f"{r['change_percent']:.4f}" if r['change_percent'] is not None else '-'):>9}  {result}")
+                lines += ["", "Sinais gerados por indicadores tecnicos. Nao ha garantia de resultado."]
+                return self.send_file(make_pdf(lines), "application/pdf", f"iq-nexus-sinais-{stamp}.pdf")
             if path == "/api/operations/stats":
                 settle_due(user_id)
                 with db() as conn:
