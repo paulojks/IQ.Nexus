@@ -379,7 +379,8 @@ def apply_plan(user_id: int, config: dict) -> dict:
 
 
 def add_log(user_id: int, message: str) -> None:
-    stamp = datetime.now().strftime("%H:%M:%S")
+    from datetime import timedelta
+    stamp = (datetime.now(timezone.utc) - timedelta(hours=3)).strftime("%H:%M:%S")
     with _lock:
         _logs.setdefault(user_id, []).append(f"[{stamp}] {message}")
         _logs[user_id] = _logs[user_id][-200:]
@@ -514,6 +515,16 @@ def worker(user_id: int) -> None:
     _running[user_id] = True
     add_log(user_id, "Monitor de sinais iniciado")
     last_signal: dict[str, float] = {}
+    try:
+        with db() as conn:
+            rows = conn.execute(
+                "SELECT asset, MAX(entry_time) AS last FROM paper_operations WHERE user_id=? GROUP BY asset",
+                (user_id,)).fetchall()
+        for r in rows:
+            if r["last"]:
+                last_signal[r["asset"]] = datetime.fromisoformat(r["last"]).timestamp()
+    except Exception:
+        pass
     error_streak = 0
     try:
         while _running.get(user_id):
