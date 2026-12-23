@@ -11,6 +11,7 @@ import hashlib
 import hmac
 import json
 import os
+import re
 import secrets
 import sqlite3
 import struct
@@ -388,6 +389,7 @@ def send_telegram(config: dict, text: str) -> None:
 def make_backup() -> tuple[bytes, dict]:
     """Dump JSON de todas as tabelas, para restaurar em caso de perda do banco."""
     tables = ["users", "user_config", "paper_operations", "settings"]
+    assert all(t in {"users", "user_config", "paper_operations", "settings"} for t in tables)
     dump = {"generated_at": now_iso(), "tables": {}}
     counts = {}
     with db() as conn:
@@ -569,7 +571,15 @@ def worker(user_id: int) -> None:
 
 
 class Handler(BaseHTTPRequestHandler):
-    server_version = "IQNexusMarket/1.0"
+    server_version = "IQNexusMarket"
+    sys_version = ""
+
+    def end_headers(self):
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header("X-Frame-Options", "DENY")
+        self.send_header("Referrer-Policy", "no-referrer")
+        self.send_header("Strict-Transport-Security", "max-age=31536000; includeSubDomains")
+        super().end_headers()
 
     def log_message(self, fmt, *args):
         print(f"{self.address_string()} - {fmt % args}")
@@ -584,7 +594,12 @@ class Handler(BaseHTTPRequestHandler):
 
     def read_json(self) -> dict:
         length = int(self.headers.get("Content-Length") or 0)
-        return json.loads(self.rfile.read(length) or b"{}")
+        if length > 65536:
+            raise ValueError("Corpo da requisição muito grande.")
+        data = json.loads(self.rfile.read(length) or b"{}")
+        if not isinstance(data, dict):
+            raise ValueError("JSON inválido.")
+        return data
 
     def auth_user(self) -> dict | None:
         header = self.headers.get("Authorization", "")
@@ -754,6 +769,7 @@ class Handler(BaseHTTPRequestHandler):
                 total, wins, losses, open_ops = row["total"] or 0, row["wins"] or 0, row["losses"] or 0, row["open"] or 0
                 closed = wins + losses
                 def breakdown(column):
+                    assert column in {"asset", "ABS(score)", "direction"}
                     with db() as conn:
                         rows = conn.execute(f"""SELECT {column} AS label, COUNT(*) total,
                             SUM(CASE WHEN result='win' THEN 1 ELSE 0 END) wins,
@@ -782,7 +798,7 @@ class Handler(BaseHTTPRequestHandler):
             if path in ("/api/auth/register", "/api/auth/login"):
                 email = str(body.get("email", "")).strip().lower()
                 password = str(body.get("password", ""))
-                if "@" not in email or len(password) < 8:
+                if not re.fullmatch(r"[^@\s]{1,64}@[^@\s]{1,255}\.[^@\s]{2,}", email) or len(password) < 8 or len(password) > 200:
                     return self.send_json(400, {"detail": "Use um e-mail válido e senha com pelo menos 8 caracteres."})
                 if path.endswith("register"):
                     salt = os.urandom(32)
