@@ -711,6 +711,8 @@ class Handler(BaseHTTPRequestHandler):
                 self.end_headers(); self.wfile.write(body); return
             if path == "/api/health":
                 return self.send_json(200, {"status": "healthy", "mode": "signals-for-manual-trading", "assets": supported_assets()})
+            if path == "/api/calendar":
+                return self.send_json(200, {"events": economic_calendar()})
             if path == "/api/public/stats":
                 with db() as conn:
                     rows = conn.execute("""SELECT o.result, COUNT(*) AS n FROM paper_operations o
@@ -1125,6 +1127,40 @@ def resume_monitors() -> None:
                 continue
     except Exception as exc:
         print(f"Não foi possível retomar monitores: {exc}")
+
+
+_calendar_cache = {"at": 0.0, "events": []}
+
+
+def economic_calendar() -> list[dict]:
+    if time.time() - _calendar_cache["at"] < 1800 and _calendar_cache["events"]:
+        return _calendar_cache["events"]
+    try:
+        req = urllib.request.Request("https://nfs.faireconomy.media/ff_calendar_thisweek.json",
+                                     headers={"User-Agent": "IQNexusMarket/1.0"})
+        with urllib.request.urlopen(req, timeout=10) as resp:
+            raw = json.loads(resp.read().decode())
+    except Exception:
+        return _calendar_cache["events"]
+    from datetime import timedelta
+    now = datetime.now(timezone.utc)
+    events = []
+    for e in raw:
+        if e.get("impact") not in ("High", "Medium"):
+            continue
+        try:
+            when = datetime.fromisoformat(e["date"]).astimezone(timezone.utc)
+        except Exception:
+            continue
+        if when < now - timedelta(hours=2) or when > now + timedelta(hours=36):
+            continue
+        local = when - timedelta(hours=3)
+        events.append({"title": e.get("title", ""), "country": e.get("country", ""),
+                       "impact": e.get("impact", ""), "when": local.strftime("%d/%m %H:%M"),
+                       "forecast": e.get("forecast", ""), "previous": e.get("previous", "")})
+    events.sort(key=lambda x: x["when"])
+    _calendar_cache.update({"at": time.time(), "events": events})
+    return events
 
 
 def check_price_alerts() -> None:

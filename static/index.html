@@ -2,14 +2,15 @@
 <html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>IQ.NEXUS Market — Sinais de mercado no Telegram</title><link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A//www.w3.org/2000/svg%27%20viewBox%3D%270%200%2064%2064%27%3E%3Crect%20width%3D%2764%27%20height%3D%2764%27%20rx%3D%2714%27%20fill%3D%27%23070b14%27/%3E%3Cpath%20d%3D%27M10%2044%20L24%2030%20L34%2038%20L52%2016%27%20stroke%3D%27%23f5c518%27%20stroke-width%3D%276%27%20fill%3D%27none%27%20stroke-linecap%3D%27round%27%20stroke-linejoin%3D%27round%27/%3E%3Ccircle%20cx%3D%2752%27%20cy%3D%2716%27%20r%3D%275%27%20fill%3D%27%2322c55e%27/%3E%3C/svg%3E"><link rel="manifest" href="/manifest.json"><meta name="theme-color" content="#070b14"><link rel="apple-touch-icon" href="/icon-192.png"><meta name="description" content="Sinais de forex, ouro, prata, índices e cripto com direção, força e validade, direto no seu Telegram. Você opera manualmente na plataforma que quiser.">
 <style>
-:root{--bg:#070b14;--card:#101827;--line:#24314a;--text:#eef3ff;--muted:#a9bcd9;--accent:#f5c518;--green:#22c55e;--red:#ef4444}
+:root{--bg:#070b14;--card2:#121d31;--input:#0a1120;--header:rgba(7,11,20,.92);--card:#101827;--line:#24314a;--text:#eef3ff;--muted:#a9bcd9;--accent:#f5c518;--green:#22c55e;--red:#ef4444}
+body.light{--bg:#f4f6fb;--card:#ffffff;--card2:#fbfcfe;--line:#d7deea;--text:#14203a;--muted:#52637f;--input:#ffffff;--header:rgba(244,246,251,.92)}
 *{box-sizing:border-box}body{margin:0;background:radial-gradient(900px 420px at 50% -120px,rgba(245,197,24,.09),transparent 60%),var(--bg);line-height:1.5;color:var(--text);font-family:Inter,system-ui,sans-serif}
-header{position:sticky;top:0;z-index:10;background:rgba(7,11,20,.92);backdrop-filter:blur(8px);display:flex;flex-wrap:wrap;gap:8px;justify-content:space-between;align-items:center;padding:18px 24px;border-bottom:1px solid var(--line)}
+header{position:sticky;top:0;z-index:10;background:var(--header);backdrop-filter:blur(8px);display:flex;flex-wrap:wrap;gap:8px;justify-content:space-between;align-items:center;padding:18px 24px;border-bottom:1px solid var(--line)}
 h1{font-size:22px;margin:0}.badge{color:#111;background:var(--accent);padding:4px 9px;border-radius:99px;font-size:12px;font-weight:800}
 main{max-width:1180px;margin:auto;padding:22px}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:16px}
-.card{background:linear-gradient(180deg,#121d31,var(--card));border:1px solid var(--line);border-radius:16px;padding:20px;margin-bottom:16px;box-shadow:0 8px 24px rgba(0,0,0,.25)}
+.card{background:linear-gradient(180deg,var(--card2),var(--card));border:1px solid var(--line);border-radius:16px;padding:20px;margin-bottom:16px;box-shadow:0 8px 24px rgba(0,0,0,.25)}
 .card h2{margin:0 0 10px;font-size:20px}.card h3{margin:0 0 8px}
-label{display:block;color:var(--muted);font-size:13px;margin:12px 0 5px}input,select{width:100%;padding:11px;border-radius:9px;border:1px solid var(--line);background:#0a1120;color:var(--text)}
+label{display:block;color:var(--muted);font-size:13px;margin:12px 0 5px}input,select{width:100%;padding:11px;border-radius:9px;border:1px solid var(--line);background:var(--input);color:var(--text)}
 button{transition:transform .08s,filter .15s;border:0;border-radius:9px;padding:11px 16px;font-weight:800;cursor:pointer;background:var(--accent);color:#111;margin:8px 6px 0 0}
 button:hover{filter:brightness(1.1)}button:active{transform:translateY(1px)}button.secondary{background:#26365a;color:var(--text);border:1px solid var(--line)}
 input:focus,select:focus{outline:2px solid var(--accent);outline-offset:1px}button.danger{background:var(--red);color:white}
@@ -136,12 +137,15 @@ Nenhuma credencial de corretora é pedida ou armazenada. O IQ.NEXUS não executa
 </nav>
 <div id="tab-dashboard">
 <div class="grid">
-<div class="card"><div class="muted">Ativo</div><select id="asset" onchange="analyze()"></select><label>Timeframe</label><select id="timeframe" onchange="analyze()"><option>1m</option><option selected>5m</option><option>15m</option><option>30m</option><option>1h</option><option>4h</option><option>1d</option></select><button onclick="analyze()">Analisar agora</button><button class="secondary" id="soundBtn" onclick="toggleSound()">🔕 Som do sinal: desligado</button></div>
+<div class="card"><div class="muted">Ativo</div><select id="asset" onchange="analyze()"></select><label>Timeframe</label><select id="timeframe" onchange="analyze()"><option>1m</option><option selected>5m</option><option>15m</option><option>30m</option><option>1h</option><option>4h</option><option>1d</option></select><button onclick="analyze()">Analisar agora</button><button class="secondary" id="soundBtn" onclick="toggleSound()">🔕 Som do sinal: desligado</button><button class="secondary" id="themeBtn" onclick="toggleTheme()">☀️ Tema claro</button></div>
 <div class="card"><div class="muted">Preço <span id="liveDot" style="color:#22c55e">● ao vivo</span> <span id="updatedAt"></span></div><div class="big" id="price">—</div><div id="direction" class="muted">Aguardando análise</div></div>
 <div class="card"><div class="muted">Score técnico</div><div class="big" id="score">—</div><div id="confidence" class="muted"></div></div>
 <div class="card"><div class="muted">Assertividade dos sinais</div><div class="big" id="stats">—</div><div id="statsDetail" class="muted"></div></div>
 </div>
 <div class="card" id="signalCard"><h2>Sinal atual</h2><div id="signalBody" class="muted">Analise um ativo para ver o sinal. Com o monitor ligado, os sinais fortes são registrados e enviados ao Telegram automaticamente.</div></div>
+<div class="card"><h2>Calendário econômico</h2>
+<p class="muted">Eventos de impacto médio e alto nas próximas horas (horário de Fortaleza). Perto de notícia forte, o preço pode andar contra qualquer sinal — cautela redobrada.</p>
+<div id="calendarList">Carregando…</div></div>
 <div class="card"><h2>Meu diário de operações</h2>
 <p class="muted">Registre as operações que você fez e acompanhe seu resultado pessoal.</p>
 <div class="grid">
@@ -252,11 +256,17 @@ const notes=dir==='COMPRA'?[880,1174]:[660,440];
 notes.forEach((f,i)=>{const o=ctx.createOscillator(),g=ctx.createGain();o.frequency.value=f;o.type='sine';
 g.gain.setValueAtTime(.18,ctx.currentTime+i*.16);g.gain.exponentialRampToValueAtTime(.001,ctx.currentTime+i*.16+.15);
 o.connect(g);g.connect(ctx.destination);o.start(ctx.currentTime+i*.16);o.stop(ctx.currentTime+i*.16+.16)})}catch(e){}}
+function toggleTheme(){const light=document.body.classList.toggle('light');
+localStorage.setItem('iq-theme',light?'light':'dark');
+$('themeBtn').textContent=light?'🌙 Tema escuro':'☀️ Tema claro'}
+if(localStorage.getItem('iq-theme')==='light'){document.body.classList.add('light')}
+async function loadCalendar(){try{const d=await req('GET','/api/calendar');
+$('calendarList').innerHTML=d.events.length?d.events.map(e=>`<p>${e.impact==='High'?'🔴':'🟡'} <b>${e.when}</b> · ${e.country} · ${e.title}${e.forecast?` <span class="muted">(previsão ${e.forecast}${e.previous?', anterior '+e.previous:''})</span>`:''}</p>`).join(''):'<p class="muted">Nenhum evento de impacto médio/alto nas próximas 36 horas.</p>'}catch(e){$('calendarList').textContent='Calendário indisponível no momento.'}}
 let deferredInstall=null;
 window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();deferredInstall=e;const b=document.getElementById('installBtn');if(b)b.classList.remove('hidden')});
 async function installApp(){if(!deferredInstall)return;deferredInstall.prompt();await deferredInstall.userChoice;deferredInstall=null;document.getElementById('installBtn').classList.add('hidden')}
 if('serviceWorker' in navigator){navigator.serviceWorker.register('/sw.js').catch(()=>{})}
-async function boot(){try{const me=await req('GET','/api/me');$('whoami').textContent=me.email+(me.is_admin?' · ADM':'')+(me.plan?' · Plano '+me.plan[0].toUpperCase()+me.plan.slice(1):'');$('logoutBtn').classList.remove('hidden')}catch(e){logout();return}const h=await req('GET','/api/health');$('asset').innerHTML=h.assets.map(a=>`<option ${a==='EURUSD'?'selected':''}>${a}</option>`).join('');$('alertAsset').innerHTML=h.assets.map(a=>`<option>${a}</option>`).join('');$('jAsset').innerHTML=h.assets.map(a=>`<option>${a}</option>`).join('');loadAlerts();loadJournal();$('auth').classList.add('hidden');$('landing').classList.add('hidden');$('app').classList.remove('hidden');await loadConfig();await loadAdmin();await analyze();await refresh();calcBank();setInterval(refresh,15000);setInterval(()=>{if(!document.hidden&&!document.getElementById('tab-dashboard').classList.contains('hidden'))analyze()},15000)}
+async function boot(){try{const me=await req('GET','/api/me');$('whoami').textContent=me.email+(me.is_admin?' · ADM':'')+(me.plan?' · Plano '+me.plan[0].toUpperCase()+me.plan.slice(1):'');$('logoutBtn').classList.remove('hidden')}catch(e){logout();return}const h=await req('GET','/api/health');$('asset').innerHTML=h.assets.map(a=>`<option ${a==='EURUSD'?'selected':''}>${a}</option>`).join('');$('alertAsset').innerHTML=h.assets.map(a=>`<option>${a}</option>`).join('');$('jAsset').innerHTML=h.assets.map(a=>`<option>${a}</option>`).join('');loadAlerts();loadJournal();loadCalendar();$('auth').classList.add('hidden');$('landing').classList.add('hidden');$('app').classList.remove('hidden');await loadConfig();await loadAdmin();await analyze();await refresh();calcBank();setInterval(refresh,15000);setInterval(()=>{if(!document.hidden&&!document.getElementById('tab-dashboard').classList.contains('hidden'))analyze()},15000)}
 async function loadConfig(){const c=await req('GET','/api/config');$('assets').value=c.assets.join(',');$('timeframe').value=c.timeframe;$('interval').value=c.interval_seconds;$('simMinutes').value=c.simulation_minutes;$('minScore').value=c.min_score;$('tgChat').value=c.telegram_chat_id||'';$('tgToken').placeholder=c.telegram_token_set?'Token já salvo — vazio mantém':'Opcional'}
 async function analyze(){try{const a=await req('GET',`/api/analysis?asset=${$('asset').value}&timeframe=${$('timeframe').value}`);$('price').textContent=a.price.toFixed(a.price<10?5:2);$('direction').innerHTML=`<b class="${a.direction==='COMPRA'?'green':a.direction==='VENDA'?'red':'yellow'}">${a.direction}</b> · ${a.asset} ${a.timeframe}`;$('score').textContent=(a.score>0?'+':'')+a.score;$('confidence').textContent='Confiança '+a.confidence;$('indicators').textContent=`Fonte: ${a.source} · ADX ${a.adx?a.adx.toFixed(0):'—'} · Tendência ${a.trend||'—'} · Timeframe maior ${a.confluence||'—'} · RSI ${a.rsi.toFixed(1)} · MACD hist. ${a.macd_histogram.toFixed(6)} · EMA9 ${a.ema_fast.toFixed(5)} · EMA21 ${a.ema_slow.toFixed(5)} · Bollinger ${a.bollinger_lower.toFixed(5)} / ${a.bollinger_middle.toFixed(5)} / ${a.bollinger_upper.toFixed(5)}`;$('reasons').innerHTML=a.reasons.map(r=>`<li>${r}</li>`).join('');draw(a.candles,a);renderSignal(a);$('updatedAt').textContent='· atualizado '+new Date().toLocaleTimeString('pt-BR')}catch(e){$('direction').textContent=e.message}}
 let chartState=null;
