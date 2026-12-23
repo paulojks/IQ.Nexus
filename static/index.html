@@ -43,6 +43,7 @@ footer{border-top:1px solid var(--line);margin-top:36px;padding:22px 4px 8px;tex
 .tab{padding:11px 18px;border-radius:99px}
 ::selection{background:var(--accent);color:#111}
 .dir{display:inline-block;padding:3px 10px;border-radius:99px;font-weight:800;font-size:12px}.dir.buy{background:rgba(34,197,94,.18);color:#4ade80;border:1px solid rgba(34,197,94,.5)}.dir.sell{background:rgba(239,68,68,.18);color:#f87171;border:1px solid rgba(239,68,68,.5)}
+details{padding:10px 0;border-bottom:1px solid var(--line)}details:last-child{border-bottom:0}summary{cursor:pointer}
 </style></head><body>
 <header><h1>IQ.NEXUS <span class="yellow">Market</span></h1><span><span class="muted" id="whoami"></span> <span class="badge">SINAIS · OPERAÇÃO MANUAL</span> <button class="secondary hidden" id="logoutBtn" onclick="logout()">Sair</button></span></header>
 <main>
@@ -88,6 +89,15 @@ Nenhuma credencial de corretora é pedida ou armazenada. O IQ.NEXUS não executa
 <a href="#" onclick="document.getElementById('termos').classList.remove('hidden');document.getElementById('termos').scrollIntoView({behavior:'smooth'});return false" style="color:var(--accent)">Termos de uso e privacidade</a><br>© 2026 IQ.NEXUS Market
 </footer>
 </section>
+<h2 style="text-align:center;margin:34px 0 16px">Perguntas frequentes</h2>
+<div class="card">
+<details><summary><b>Preciso deixar o computador ligado?</b></summary><p class="muted">Não. O monitor roda no nosso servidor 24 horas e envia os sinais direto para o seu Telegram, mesmo com o celular no bolso.</p></details>
+<details><summary><b>Funciona na minha plataforma?</b></summary><p class="muted">Sim. O IQ.NEXUS gera o sinal com ativo, direção, preço de referência e validade; você opera manualmente na plataforma que já usa. Não pedimos acesso à sua conta de corretora.</p></details>
+<details><summary><b>O sinal garante lucro?</b></summary><p class="muted">Não — e desconfie de quem promete isso. Os sinais vêm de indicadores técnicos e têm histórico de assertividade aberto no painel, para você conferir acertos e erros antes de assinar. Opere com gestão de banca e apenas com capital que pode perder.</p></details>
+<details><summary><b>Como recebo os sinais?</b></summary><p class="muted">No seu Telegram, assim que o monitor encontra uma oportunidade dentro do score mínimo do seu plano. Você também pode acompanhar tudo no painel, que instala como aplicativo no celular.</p></details>
+<details><summary><b>Como pago e como cancelo?</b></summary><p class="muted">O pagamento é via Pix, direto na página de planos. Você tem 7 dias de garantia para cancelar sem custo. Depois, é só não renovar: o acesso fica ativo até o fim do período pago, sem multa e sem fidelidade.</p></details>
+<details><summary><b>Qual plano devo escolher?</b></summary><p class="muted">Starter para quem opera forex e ouro nos timeframes de 5 e 15 minutos. Pro para quem também quer cripto em tempo real e todos os timeframes. Elite para quem quer ajustar o score mínimo dos sinais ao próprio estilo.</p></details>
+</div>
 <section id="termos" class="card hidden">
 <h2>Termos de uso e privacidade</h2>
 <p class="muted">Última atualização: 23 de dezembro de 2026.</p>
@@ -132,7 +142,7 @@ Nenhuma credencial de corretora é pedida ou armazenada. O IQ.NEXUS não executa
 <div class="card"><div class="muted">Assertividade dos sinais</div><div class="big" id="stats">—</div><div id="statsDetail" class="muted"></div></div>
 </div>
 <div class="card" id="signalCard"><h2>Sinal atual</h2><div id="signalBody" class="muted">Analise um ativo para ver o sinal. Com o monitor ligado, os sinais fortes são registrados e enviados ao Telegram automaticamente.</div></div>
-<div class="card"><h2>Gráfico e indicadores</h2><canvas id="chart" width="1100" height="260"></canvas><div id="indicators" class="muted"></div><ul id="reasons"></ul></div>
+<div class="card"><h2>Gráfico e indicadores</h2><canvas id="chart" width="1100" height="260"></canvas><div id="candleInfo" class="muted">Toque ou passe o mouse sobre um candle para ver os valores dele.</div><div id="indicators" class="muted"></div><ul id="reasons"></ul></div>
 </div>
 <div id="tab-monitor" class="hidden">
 <div class="card"><h2>Monitor de sinais</h2><p class="muted">Vigia os ativos, e quando o score atinge o mínimo, gera o sinal, registra no histórico e avisa no Telegram. Você opera manualmente na plataforma que quiser — o painel não executa ordens.</p>
@@ -175,6 +185,15 @@ async function savePix(){try{alert((await req('POST','/api/admin/settings',{pix_
 async function auth(kind){try{const d=await req('POST','/api/auth/'+kind,{email:$('email').value,password:$('password').value,plan:chosenPlan});if(d.status==='pending'){$('authMsg').textContent='✅ '+d.message;return}token=d.token;localStorage.setItem('iqnexus_token',token);boot()}catch(e){$('authMsg').textContent=e.message}}
 function showTab(name){['dashboard','monitor','admin'].forEach(t=>{$('tab-'+t).classList.toggle('hidden',t!==name);$('tabBtn-'+t).classList.toggle('active',t===name)})}
 function logout(){token='';localStorage.removeItem('iqnexus_token');location.reload()}
+function candleAt(ev){if(!chartState)return;const cv=$('chart'),r=cv.getBoundingClientRect();
+const px=(ev.touches?ev.touches[0].clientX:ev.clientX)-r.left;
+const padL=8,padR=74,pw=r.width-padL-padR,c=chartState.c;
+const i=Math.max(0,Math.min(c.length-1,Math.floor((px-padL)/(pw/c.length))));
+const k=c[i],dec=chartState.a&&chartState.a.price<10?5:2;
+const chg=(k.close/k.open-1)*100;
+$('candleInfo').innerHTML=`<b class="${k.close>=k.open?'green':'red'}">${k.close>=k.open?'🟢 Alta':'🔴 Baixa'} ${chg>=0?'+':''}${chg.toFixed(3)}%</b> · Abertura <b>${k.open.toFixed(dec)}</b> · Máxima <b>${k.high.toFixed(dec)}</b> · Mínima <b>${k.low.toFixed(dec)}</b> · Fechamento <b>${k.close.toFixed(dec)}</b>`}
+document.addEventListener('DOMContentLoaded',()=>{const cv=$('chart');if(!cv)return;
+cv.addEventListener('mousemove',candleAt);cv.addEventListener('touchstart',candleAt,{passive:true});cv.addEventListener('touchmove',candleAt,{passive:true})});
 let deferredInstall=null;
 window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();deferredInstall=e;const b=document.getElementById('installBtn');if(b)b.classList.remove('hidden')});
 async function installApp(){if(!deferredInstall)return;deferredInstall.prompt();await deferredInstall.userChoice;deferredInstall=null;document.getElementById('installBtn').classList.add('hidden')}
@@ -182,7 +201,8 @@ if('serviceWorker' in navigator){navigator.serviceWorker.register('/sw.js').catc
 async function boot(){try{const me=await req('GET','/api/me');$('whoami').textContent=me.email+(me.is_admin?' · ADM':'')+(me.plan?' · Plano '+me.plan[0].toUpperCase()+me.plan.slice(1):'');$('logoutBtn').classList.remove('hidden')}catch(e){logout();return}const h=await req('GET','/api/health');$('asset').innerHTML=h.assets.map(a=>`<option ${a==='EURUSD'?'selected':''}>${a}</option>`).join('');$('auth').classList.add('hidden');$('landing').classList.add('hidden');$('app').classList.remove('hidden');await loadConfig();await loadAdmin();await analyze();await refresh();setInterval(refresh,15000)}
 async function loadConfig(){const c=await req('GET','/api/config');$('assets').value=c.assets.join(',');$('timeframe').value=c.timeframe;$('interval').value=c.interval_seconds;$('simMinutes').value=c.simulation_minutes;$('minScore').value=c.min_score;$('tgChat').value=c.telegram_chat_id||'';$('tgToken').placeholder=c.telegram_token_set?'Token já salvo — vazio mantém':'Opcional'}
 async function analyze(){try{const a=await req('GET',`/api/analysis?asset=${$('asset').value}&timeframe=${$('timeframe').value}`);$('price').textContent=a.price.toFixed(a.price<10?5:2);$('direction').innerHTML=`<b class="${a.direction==='COMPRA'?'green':a.direction==='VENDA'?'red':'yellow'}">${a.direction}</b> · ${a.asset} ${a.timeframe}`;$('score').textContent=(a.score>0?'+':'')+a.score;$('confidence').textContent='Confiança '+a.confidence;$('indicators').textContent=`Fonte: ${a.source} · ADX ${a.adx?a.adx.toFixed(0):'—'} · Tendência ${a.trend||'—'} · Timeframe maior ${a.confluence||'—'} · RSI ${a.rsi.toFixed(1)} · MACD hist. ${a.macd_histogram.toFixed(6)} · EMA9 ${a.ema_fast.toFixed(5)} · EMA21 ${a.ema_slow.toFixed(5)} · Bollinger ${a.bollinger_lower.toFixed(5)} / ${a.bollinger_middle.toFixed(5)} / ${a.bollinger_upper.toFixed(5)}`;$('reasons').innerHTML=a.reasons.map(r=>`<li>${r}</li>`).join('');draw(a.candles,a);renderSignal(a)}catch(e){$('direction').textContent=e.message}}
-function draw(c,a){
+let chartState=null;
+function draw(c,a){chartState={c,a};
 const cv=$('chart'),dpr=window.devicePixelRatio||1;
 const W=cv.clientWidth||1100,H=300;
 cv.width=W*dpr;cv.height=H*dpr;cv.style.height=H+'px';
