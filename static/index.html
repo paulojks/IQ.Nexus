@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>IQ.NEXUS Market</title>
+<title>IQ.NEXUS Market — Sinais de mercado no Telegram</title><meta name="description" content="Sinais de forex, ouro e cripto com direção, força e validade, direto no seu Telegram. Você opera manualmente na plataforma que quiser.">
 <style>
 :root{--bg:#070b14;--card:#101827;--line:#24314a;--text:#eef3ff;--muted:#93a4c3;--accent:#f5c518;--green:#22c55e;--red:#ef4444}
 *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font-family:Inter,system-ui,sans-serif}
@@ -19,7 +19,17 @@ pre{white-space:pre-wrap;max-height:300px;overflow:auto;background:#080e1a;paddi
 .hero h2{font-size:38px;margin:0 0 12px;line-height:1.15}
 .hero p{color:var(--muted);font-size:17px;max-width:640px;margin:0 auto 20px}
 .plan{position:relative}.plan .price{font-size:32px;font-weight:900}.plan ul{color:var(--muted);padding-left:18px;line-height:1.9}
-.plan.popular{border-color:var(--accent)}
+.plan.popular{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent),0 12px 32px rgba(245,197,24,.12)}
+.plan .badge{position:absolute;top:-11px;right:16px}
+.benefits .card{margin-bottom:0}.benefits h3{margin:0 0 6px}.benefits p{margin:0}
+.steps{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:16px;margin:8px 0 4px}
+.step{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:18px}
+.step .n{display:inline-flex;width:28px;height:28px;border-radius:50%;background:var(--accent);color:#111;font-weight:900;align-items:center;justify-content:center;margin-bottom:8px}
+.step h3{margin:0 0 6px}.step p{margin:0;color:var(--muted)}
+.example{max-width:520px;margin:0 auto;background:#0a1120;border:1px solid var(--line);border-radius:16px;padding:18px;text-align:left}
+.example pre{margin:0;max-height:none}
+footer{border-top:1px solid var(--line);margin-top:36px;padding:22px 4px 8px;text-align:center;color:var(--muted);font-size:14px;line-height:1.7}
+@media(max-width:640px){.hero{padding:30px 6px 22px}.hero h2{font-size:29px}.hero p{font-size:16px}main{padding:16px}}
 .tabs{display:flex;gap:8px;margin-bottom:16px;flex-wrap:wrap}
 .tab{background:#16213a;color:var(--muted);border:1px solid var(--line);margin:0}
 .tab.active{background:var(--accent);color:#111;border-color:var(--accent)}canvas{width:100%;height:260px;background:#080e1a;border-radius:12px}
@@ -33,18 +43,38 @@ pre{white-space:pre-wrap;max-height:300px;overflow:auto;background:#080e1a;paddi
 <button onclick="document.getElementById('auth').scrollIntoView({behavior:'smooth'})">Criar conta gratuita</button>
 <button class="secondary" onclick="document.getElementById('planos').scrollIntoView({behavior:'smooth'})">Ver planos</button>
 </div>
-<div class="grid">
+<div class="grid benefits">
 <div class="card"><h3>📡 Monitor 24h</h3><p class="muted">Vigia os ativos sem parar e avisa na hora que um sinal forte aparece.</p></div>
 <div class="card"><h3>🧭 Sinal explicado</h3><p class="muted">Cada sinal mostra os motivos dos indicadores. Nada de caixa-preta.</p></div>
 <div class="card"><h3>📊 Assertividade aberta</h3><p class="muted">Histórico completo de acertos e erros, conferido automaticamente.</p></div>
 </div>
+<h2 style="text-align:center;margin:34px 0 16px">Como funciona</h2>
+<div class="steps">
+<div class="step"><span class="n">1</span><h3>Crie sua conta</h3><p>Cadastro gratuito no painel. O acesso é liberado após a autorização do administrador.</p></div>
+<div class="step"><span class="n">2</span><h3>Conecte seu Telegram</h3><p>Informe o token do seu bot e o chat ID. O monitor passa a vigiar os ativos por você.</p></div>
+<div class="step"><span class="n">3</span><h3>Receba e decida</h3><p>Cada sinal chega com direção, força, preço de referência e validade. Você opera manualmente onde quiser.</p></div>
+</div>
+<h2 style="text-align:center;margin:34px 0 16px">É assim que o sinal chega</h2>
+<div class="example"><pre>🟢 EURUSD 5m — COMPRA
+Força: forte · Score +4
+Preço de referência: 1.06755
+Validade sugerida: 15 min
+RSI 31.2
+• Preço esticado abaixo da banda inferior
+• RSI em sobrevenda: tendência de voltar à média
+Confira o preço na sua plataforma antes de operar.</pre></div>
 <h2 id="planos" style="text-align:center;margin:34px 0 16px">Planos</h2>
 <div class="grid">
 <div class="card plan"><h3>Starter</h3><div class="price">R$ 97<span class="muted" style="font-size:15px">/mês</span></div><ul><li>Sinais de forex e ouro</li><li>Alertas no Telegram</li><li>Histórico de assertividade</li></ul><button class="secondary" onclick="document.getElementById('auth').scrollIntoView({behavior:'smooth'})">Começar</button></div>
 <div class="card plan popular"><span class="badge">POPULAR</span><h3>Pro</h3><div class="price">R$ 197<span class="muted" style="font-size:15px">/mês</span></div><ul><li>Tudo do Starter</li><li>Cripto em tempo real (BTC, ETH)</li><li>Todos os timeframes</li></ul><button onclick="document.getElementById('auth').scrollIntoView({behavior:'smooth'})">Começar</button></div>
 <div class="card plan"><h3>Elite</h3><div class="price">R$ 347<span class="muted" style="font-size:15px">/mês</span></div><ul><li>Tudo do Pro</li><li>Score mínimo personalizado</li><li>Suporte prioritário</li></ul><button class="secondary" onclick="document.getElementById('auth').scrollIntoView({behavior:'smooth'})">Começar</button></div>
 </div>
-<p class="muted" style="text-align:center">⚠️ Sinais gerados por indicadores técnicos. Não há garantia de resultado. Opere por sua conta e risco.</p>
+<footer>
+<strong style="color:var(--text)">IQ.NEXUS Market</strong> · Sinais de mercado para operação manual<br>
+⚠️ Os sinais são gerados automaticamente por indicadores técnicos a partir de dados públicos, que podem atrasar ou divergir da cotação da sua plataforma. Não há garantia de resultado e rentabilidade passada não garante rentabilidade futura. Opere por sua conta e risco, com gestão de banca.<br>
+Nenhuma credencial de corretora é pedida ou armazenada. O IQ.NEXUS não executa ordens.<br>
+© 2026 IQ.NEXUS Market
+</footer>
 </section>
 <section id="auth" class="card"><h2>Entrar</h2><p class="muted">Crie sua conta do painel. Nenhuma credencial de corretora é pedida ou armazenada.</p>
 <label>E-mail</label><input id="email" type="email" autocomplete="email"><label>Senha (mínimo 8 caracteres)</label><input id="password" type="password" autocomplete="current-password">
