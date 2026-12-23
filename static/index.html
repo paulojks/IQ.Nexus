@@ -1,18 +1,20 @@
 <!doctype html>
 <html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>IQ.NEXUS Market — Sinais de mercado no Telegram</title><meta name="description" content="Sinais de forex, ouro e cripto com direção, força e validade, direto no seu Telegram. Você opera manualmente na plataforma que quiser.">
+<title>IQ.NEXUS Market — Sinais de mercado no Telegram</title><link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A//www.w3.org/2000/svg%27%20viewBox%3D%270%200%2064%2064%27%3E%3Crect%20width%3D%2764%27%20height%3D%2764%27%20rx%3D%2714%27%20fill%3D%27%23070b14%27/%3E%3Cpath%20d%3D%27M10%2044%20L24%2030%20L34%2038%20L52%2016%27%20stroke%3D%27%23f5c518%27%20stroke-width%3D%276%27%20fill%3D%27none%27%20stroke-linecap%3D%27round%27%20stroke-linejoin%3D%27round%27/%3E%3Ccircle%20cx%3D%2752%27%20cy%3D%2716%27%20r%3D%275%27%20fill%3D%27%2322c55e%27/%3E%3C/svg%3E"><meta name="description" content="Sinais de forex, ouro e cripto com direção, força e validade, direto no seu Telegram. Você opera manualmente na plataforma que quiser.">
 <style>
-:root{--bg:#070b14;--card:#101827;--line:#24314a;--text:#eef3ff;--muted:#93a4c3;--accent:#f5c518;--green:#22c55e;--red:#ef4444}
-*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font-family:Inter,system-ui,sans-serif}
-header{display:flex;justify-content:space-between;align-items:center;padding:18px 24px;border-bottom:1px solid var(--line)}
+:root{--bg:#070b14;--card:#101827;--line:#24314a;--text:#eef3ff;--muted:#a9bcd9;--accent:#f5c518;--green:#22c55e;--red:#ef4444}
+*{box-sizing:border-box}body{margin:0;background:radial-gradient(900px 420px at 50% -120px,rgba(245,197,24,.09),transparent 60%),var(--bg);line-height:1.5;color:var(--text);font-family:Inter,system-ui,sans-serif}
+header{position:sticky;top:0;z-index:10;background:rgba(7,11,20,.92);backdrop-filter:blur(8px);display:flex;flex-wrap:wrap;gap:8px;justify-content:space-between;align-items:center;padding:18px 24px;border-bottom:1px solid var(--line)}
 h1{font-size:22px;margin:0}.badge{color:#111;background:var(--accent);padding:4px 9px;border-radius:99px;font-size:12px;font-weight:800}
 main{max-width:1180px;margin:auto;padding:22px}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:16px}
-.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:18px;margin-bottom:16px}
+.card{background:linear-gradient(180deg,#121d31,var(--card));border:1px solid var(--line);border-radius:16px;padding:20px;margin-bottom:16px;box-shadow:0 8px 24px rgba(0,0,0,.25)}
+.card h2{margin:0 0 10px;font-size:20px}.card h3{margin:0 0 8px}
 label{display:block;color:var(--muted);font-size:13px;margin:12px 0 5px}input,select{width:100%;padding:11px;border-radius:9px;border:1px solid var(--line);background:#0a1120;color:var(--text)}
-button{border:0;border-radius:9px;padding:11px 16px;font-weight:800;cursor:pointer;background:var(--accent);color:#111;margin:8px 6px 0 0}
-button.secondary{background:#22314f;color:var(--text)}button.danger{background:var(--red);color:white}
+button{transition:transform .08s,filter .15s;border:0;border-radius:9px;padding:11px 16px;font-weight:800;cursor:pointer;background:var(--accent);color:#111;margin:8px 6px 0 0}
+button:hover{filter:brightness(1.1)}button:active{transform:translateY(1px)}button.secondary{background:#26365a;color:var(--text);border:1px solid var(--line)}
+input:focus,select:focus{outline:2px solid var(--accent);outline-offset:1px}button.danger{background:var(--red);color:white}
 .big{font-size:34px;font-weight:900}.muted{color:var(--muted)}.green{color:var(--green)}.red{color:var(--red)}.yellow{color:var(--accent)}
-table{width:100%;border-collapse:collapse;font-size:14px}th,td{text-align:left;padding:9px;border-bottom:1px solid var(--line)}
+table{width:100%;border-collapse:collapse;font-size:14px;display:block;overflow-x:auto;white-space:nowrap}th,td{text-align:left;padding:9px 10px;border-bottom:1px solid var(--line)}th{color:var(--muted);font-size:12px;text-transform:uppercase;letter-spacing:.04em}tbody tr:hover{background:rgba(245,197,24,.04)}
 pre{white-space:pre-wrap;max-height:300px;overflow:auto;background:#080e1a;padding:14px;border-radius:10px;color:#c8d5ef}
 .hidden{display:none}
 .hero{text-align:center;padding:44px 20px 30px}
@@ -33,6 +35,13 @@ footer{border-top:1px solid var(--line);margin-top:36px;padding:22px 4px 8px;tex
 .tabs{display:flex;gap:8px;margin-bottom:16px;flex-wrap:wrap}
 .tab{background:#16213a;color:var(--muted);border:1px solid var(--line);margin:0}
 .tab.active{background:var(--accent);color:#111;border-color:var(--accent)}canvas{width:100%;height:260px;background:#080e1a;border-radius:12px}
+
+#signalCard{transition:background .3s,border-color .3s}
+#signalCard.buy{background:linear-gradient(180deg,rgba(34,197,94,.16),var(--card));border-color:rgba(34,197,94,.55)}
+#signalCard.sell{background:linear-gradient(180deg,rgba(239,68,68,.16),var(--card));border-color:rgba(239,68,68,.55)}
+#stats{color:var(--accent)}
+.tab{padding:11px 18px;border-radius:99px}
+::selection{background:var(--accent);color:#111}
 </style></head><body>
 <header><h1>IQ.NEXUS <span class="yellow">Market</span></h1><span><span class="muted" id="whoami"></span> <span class="badge">SINAIS · OPERAÇÃO MANUAL</span> <button class="secondary hidden" id="logoutBtn" onclick="logout()">Sair</button></span></header>
 <main>
@@ -128,7 +137,7 @@ async function boot(){try{const me=await req('GET','/api/me');$('whoami').textCo
 async function loadConfig(){const c=await req('GET','/api/config');$('assets').value=c.assets.join(',');$('timeframe').value=c.timeframe;$('interval').value=c.interval_seconds;$('simMinutes').value=c.simulation_minutes;$('minScore').value=c.min_score;$('tgChat').value=c.telegram_chat_id||'';$('tgToken').placeholder=c.telegram_token_set?'Token já salvo — vazio mantém':'Opcional'}
 async function analyze(){try{const a=await req('GET',`/api/analysis?asset=${$('asset').value}&timeframe=${$('timeframe').value}`);$('price').textContent=a.price.toFixed(a.price<10?5:2);$('direction').innerHTML=`<b class="${a.direction==='COMPRA'?'green':a.direction==='VENDA'?'red':'yellow'}">${a.direction}</b> · ${a.asset} ${a.timeframe}`;$('score').textContent=(a.score>0?'+':'')+a.score;$('confidence').textContent='Confiança '+a.confidence;$('indicators').textContent=`Fonte: ${a.source} · ADX ${a.adx?a.adx.toFixed(0):'—'} · Tendência ${a.trend||'—'} · Timeframe maior ${a.confluence||'—'} · RSI ${a.rsi.toFixed(1)} · MACD hist. ${a.macd_histogram.toFixed(6)} · EMA9 ${a.ema_fast.toFixed(5)} · EMA21 ${a.ema_slow.toFixed(5)} · Bollinger ${a.bollinger_lower.toFixed(5)} / ${a.bollinger_middle.toFixed(5)} / ${a.bollinger_upper.toFixed(5)}`;$('reasons').innerHTML=a.reasons.map(r=>`<li>${r}</li>`).join('');draw(a.candles);renderSignal(a)}catch(e){$('direction').textContent=e.message}}
 function draw(c){const x=$('chart').getContext('2d'),w=1100,h=260;x.clearRect(0,0,w,h);const vals=c.flatMap(k=>[k.high,k.low]),min=Math.min(...vals),max=Math.max(...vals),pad=(max-min)*.08||1;const y=v=>h-15-((v-min+pad)/(max-min+2*pad))*(h-30);const step=w/c.length;c.forEach((k,i)=>{const cx=i*step+step/2;x.strokeStyle=k.close>=k.open?'#22c55e':'#ef4444';x.fillStyle=x.strokeStyle;x.beginPath();x.moveTo(cx,y(k.high));x.lineTo(cx,y(k.low));x.stroke();x.fillRect(cx-step*.3,y(Math.max(k.open,k.close)),step*.6,Math.max(2,Math.abs(y(k.open)-y(k.close))))})}
-function renderSignal(a){const ok=a.direction!=='NEUTRO';const cor=a.direction==='COMPRA'?'green':a.direction==='VENDA'?'red':'yellow';const validade=$('simMinutes').value||5;$('signalBody').innerHTML=ok?`<div class="big ${cor}">${a.direction==='COMPRA'?'🟢':'🔴'} ${a.direction} · ${a.asset}</div><p>Timeframe <b>${a.timeframe}</b> · Preço de referência <b>${a.price.toFixed(a.price<10?5:2)}</b> · Força <b>${a.confidence}</b> (score ${a.score>0?'+':''}${a.score}) · Validade sugerida <b>${validade} min</b></p><p class="muted">Confira o preço na sua plataforma antes de operar manualmente.</p>`:`<div class="big yellow">⚪ SEM SINAL · ${a.asset}</div><p class="muted">Score ${a.score>0?'+':''}${a.score} — indicadores sem direção clara agora. Aguarde o monitor encontrar um sinal forte ou analise outro ativo/timeframe.</p>`}
+function renderSignal(a){$('signalCard').className='card '+(a.direction==='COMPRA'?'buy':a.direction==='VENDA'?'sell':'');const ok=a.direction!=='NEUTRO';const cor=a.direction==='COMPRA'?'green':a.direction==='VENDA'?'red':'yellow';const validade=$('simMinutes').value||5;$('signalBody').innerHTML=ok?`<div class="big ${cor}">${a.direction==='COMPRA'?'🟢':'🔴'} ${a.direction} · ${a.asset}</div><p>Timeframe <b>${a.timeframe}</b> · Preço de referência <b>${a.price.toFixed(a.price<10?5:2)}</b> · Força <b>${a.confidence}</b> (score ${a.score>0?'+':''}${a.score}) · Validade sugerida <b>${validade} min</b></p><p class="muted">Confira o preço na sua plataforma antes de operar manualmente.</p>`:`<div class="big yellow">⚪ SEM SINAL · ${a.asset}</div><p class="muted">Score ${a.score>0?'+':''}${a.score} — indicadores sem direção clara agora. Aguarde o monitor encontrar um sinal forte ou analise outro ativo/timeframe.</p>`}
 async function saveConfig(){await req('POST','/api/config',{assets:$('assets').value.split(',').map(s=>s.trim()).filter(Boolean),timeframe:$('timeframe').value,interval_seconds:+$('interval').value,simulation_minutes:+$('simMinutes').value,min_score:+$('minScore').value,telegram_token:$('tgToken').value,telegram_chat_id:$('tgChat').value});$('tgToken').value='';alert('Configurações salvas')}
 async function monitor(action){await saveConfig();const d=await req('POST','/api/monitor/'+action,{});alert(d.message);refresh()}
 async function testTelegram(){try{await saveConfig();alert((await req('POST','/api/telegram/test',{})).message)}catch(e){alert(e.message)}}
