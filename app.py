@@ -368,6 +368,56 @@ def send_telegram(config: dict, text: str) -> None:
         response.read()
 
 
+def make_backup() -> tuple[bytes, dict]:
+    """Dump JSON de todas as tabelas, para restaurar em caso de perda do banco."""
+    tables = ["users", "user_config", "paper_operations", "settings"]
+    dump = {"generated_at": now_iso(), "tables": {}}
+    counts = {}
+    with db() as conn:
+        for table in tables:
+            rows = conn.execute(f"SELECT * FROM {table}").fetchall()
+            dump["tables"][table] = [dict(r) for r in rows]
+            counts[table] = len(rows)
+    return json.dumps(dump, ensure_ascii=False, default=str).encode(), counts
+
+
+def send_telegram_document(config: dict, filename: str, content: bytes, caption: str) -> None:
+    token, chat_id = config.get("telegram_token"), config.get("telegram_chat_id")
+    if not token or not chat_id:
+        return
+    boundary = "----iqnexusbackup"
+    body = b""
+    for name, value in (("chat_id", str(chat_id)), ("caption", caption)):
+        body += f"--{boundary}\r\nContent-Disposition: form-data; name=\"{name}\"\r\n\r\n{value}\r\n".encode()
+    body += (f"--{boundary}\r\nContent-Disposition: form-data; name=\"document\"; "
+             f"filename=\"{filename}\"\r\nContent-Type: application/json\r\n\r\n").encode()
+    body += content + f"\r\n--{boundary}--\r\n".encode()
+    request = urllib.request.Request(
+        f"https://api.telegram.org/bot{token}/sendDocument", data=body,
+        headers={"Content-Type": f"multipart/form-data; boundary={boundary}"})
+    with urllib.request.urlopen(request, timeout=30) as response:
+        response.read()
+
+
+def daily_backup() -> None:
+    """Uma vez por dia, envia o backup do banco para o Telegram dos ADMs."""
+    today = datetime.now(timezone.utc).date().isoformat()
+    if get_setting("last_backup_on") == today:
+        return
+    content, counts = make_backup()
+    with db() as conn:
+        conn.execute("INSERT OR REPLACE INTO settings(key,value) VALUES('last_backup_on',?)", (today,))
+        admins = conn.execute("SELECT id FROM users WHERE is_admin=1").fetchall()
+    caption = (f"💾 Backup diário do IQ.NEXUS Market ({today})\n"
+               f"Usuários: {counts['users']} · Sinais: {counts['paper_operations']} · "
+               f"Tamanho: {len(content) // 1024} KB\nGuarde este arquivo: ele restaura contas e histórico.")
+    for admin in admins:
+        try:
+            send_telegram_document(get_config(admin["id"]), f"iq-nexus-backup-{today}.json", content, caption)
+        except Exception as exc:
+            print(f"Backup não enviado ao ADM {admin['id']}: {exc}")
+
+
 def notify_admins(text: str) -> None:
     try:
         with db() as conn:
@@ -629,6 +679,14 @@ class Handler(BaseHTTPRequestHandler):
                 with db() as conn:
                     rows = conn.execute("SELECT * FROM paper_operations WHERE user_id=? ORDER BY id DESC LIMIT 100", (user_id,)).fetchall()
                 return self.send_json(200, [dict(r) for r in rows])
+            if path == "/api/admin/backup":
+                with db() as conn:
+                    me = conn.execute("SELECT is_admin FROM users WHERE id=?", (user_id,)).fetchone()
+                if not me or not me["is_admin"]:
+                    return self.send_json(403, {"detail": "Acesso restrito ao administrador."})
+                content, _ = make_backup()
+                return self.send_file(content, "application/json",
+                                      f"iq-nexus-backup-{datetime.now(timezone.utc).date().isoformat()}.json")
             if path in ("/api/operations/export.csv", "/api/operations/export.pdf"):
                 settle_due(user_id)
                 with db() as conn:
@@ -821,6 +879,16 @@ class Handler(BaseHTTPRequestHandler):
                     if cursor.rowcount == 0:
                         return self.send_json(404, {"detail": "Usuário não encontrado."})
                 return self.send_json(200, {"message": f"Plano atualizado para {plan.capitalize()}."})
+            if path == "/api/admin/backup/send":
+                with db() as conn:
+                    me = conn.execute("SELECT is_admin FROM users WHERE id=?", (user_id,)).fetchone()
+                if not me or not me["is_admin"]:
+                    return self.send_json(403, {"detail": "Acesso restrito ao administrador."})
+                content, counts = make_backup()
+                today = datetime.now(timezone.utc).date().isoformat()
+                send_telegram_document(get_config(user_id), f"iq-nexus-backup-{today}.json", content,
+                                       f"💾 Backup manual do IQ.NEXUS Market · Usuários: {counts['users']} · Sinais: {counts['paper_operations']}")
+                return self.send_json(200, {"message": "Backup enviado para o seu Telegram."})
             if path == "/api/admin/renew":
                 with db() as conn:
                     me = conn.execute("SELECT is_admin FROM users WHERE id=?", (user_id,)).fetchone()
@@ -905,6 +973,10 @@ def watchdog() -> None:
     """Vigia monitores ligados: se um parar ou travar, avisa e religa."""
     while True:
         time.sleep(60)
+        try:
+            daily_backup()
+        except Exception as exc:
+            print(f"Backup diário: {exc}")
         try:
             with db() as conn:
                 rows = conn.execute("SELECT user_id, config_json FROM user_config").fetchall()
