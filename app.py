@@ -44,6 +44,23 @@ _workers: dict[int, threading.Thread] = {}
 _running: dict[int, bool] = {}
 _last_cycle: dict[int, float] = {}
 _alerted_stale: set[int] = set()
+_login_fails: dict[str, list[float]] = {}
+LOGIN_MAX_FAILS = 5
+LOGIN_WINDOW = 15 * 60
+
+
+def login_blocked(key: str) -> int:
+    """Segundos restantes de bloqueio por tentativas repetidas (0 = livre)."""
+    now = time.time()
+    fails = [t for t in _login_fails.get(key, []) if now - t < LOGIN_WINDOW]
+    _login_fails[key] = fails
+    if len(fails) >= LOGIN_MAX_FAILS:
+        return int(LOGIN_WINDOW - (now - fails[0])) + 1
+    return 0
+
+
+def login_failed(key: str) -> None:
+    _login_fails.setdefault(key, []).append(time.time())
 _logs: dict[int, list[str]] = {}
 _lock = threading.Lock()
 
@@ -789,10 +806,17 @@ class Handler(BaseHTTPRequestHandler):
                             return self.send_json(400, {"detail": "E-mail já cadastrado."})
                         raise
                 else:
+                    ip = self.headers.get("X-Forwarded-For", self.client_address[0]).split(",")[0].strip()
+                    key = f"{email}|{ip}"
+                    blocked = login_blocked(key)
+                    if blocked:
+                        return self.send_json(429, {"detail": f"Muitas tentativas. Aguarde {max(1, blocked // 60)} minuto(s) e tente de novo."})
                     with db() as conn:
                         row = conn.execute("SELECT * FROM users WHERE email=?", (email,)).fetchone()
                     if not row or not hmac.compare_digest(hash_password(password, bytes.fromhex(row["salt"])), row["password_hash"]):
+                        login_failed(key)
                         return self.send_json(401, {"detail": "E-mail ou senha incorretos."})
+                    _login_fails.pop(key, None)
                     if row["status"] == "pending":
                         return self.send_json(403, {"detail": "Seu cadastro ainda aguarda autorização do administrador."})
                     if row["status"] != "approved":
