@@ -156,16 +156,27 @@ def init_db() -> None:
             reasons_json TEXT NOT NULL,
             FOREIGN KEY(user_id) REFERENCES users(id)
         );
+        CREATE TABLE IF NOT EXISTS password_resets (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            user_id INTEGER NOT NULL,
+            token_hash TEXT NOT NULL,
+            expires_at TEXT NOT NULL,
+            used INTEGER NOT NULL DEFAULT 0,
+            FOREIGN KEY(user_id) REFERENCES users(id)
+        );
         """)
         if USE_POSTGRES:
             conn.execute("ALTER TABLE users ADD COLUMN IF NOT EXISTS is_admin INTEGER NOT NULL DEFAULT 0")
             conn.execute("ALTER TABLE users ADD COLUMN IF NOT EXISTS status TEXT NOT NULL DEFAULT 'approved'")
+            conn.execute("ALTER TABLE users ADD COLUMN IF NOT EXISTS reset_requested_at TEXT")
         else:
             columns = [r[1] for r in conn.execute("PRAGMA table_info(users)")]
             if "is_admin" not in columns:
                 conn.execute("ALTER TABLE users ADD COLUMN is_admin INTEGER NOT NULL DEFAULT 0")
             if "status" not in columns:
                 conn.execute("ALTER TABLE users ADD COLUMN status TEXT NOT NULL DEFAULT 'approved'")
+            if "reset_requested_at" not in columns:
+                conn.execute("ALTER TABLE users ADD COLUMN reset_requested_at TEXT")
         admin_email = os.environ.get("ADMIN_EMAIL", "").strip().lower()
         if admin_email:
             conn.execute("UPDATE users SET is_admin=1, status='approved' WHERE email=?", (admin_email,))
@@ -240,6 +251,19 @@ def send_telegram(config: dict, text: str) -> None:
     request = urllib.request.Request(f"https://api.telegram.org/bot{token}/sendMessage", data=data)
     with urllib.request.urlopen(request, timeout=15) as response:
         response.read()
+
+
+def notify_admins(text: str) -> None:
+    try:
+        with db() as conn:
+            admins = conn.execute("SELECT id FROM users WHERE is_admin=1").fetchall()
+        for admin in admins:
+            try:
+                send_telegram(get_config(admin["id"]), text)
+            except Exception:
+                pass
+    except Exception:
+        pass
 
 
 def settle_due(user_id: int) -> None:
@@ -394,11 +418,11 @@ class Handler(BaseHTTPRequestHandler):
                     me = conn.execute("SELECT is_admin FROM users WHERE id=?", (user_id,)).fetchone()
                     if not me or not me["is_admin"]:
                         return self.send_json(403, {"detail": "Acesso restrito ao administrador."})
-                    rows = conn.execute("""SELECT u.id,u.email,u.is_admin,u.status,u.created_at,
+                    rows = conn.execute("""SELECT u.id,u.email,u.is_admin,u.status,u.created_at,u.reset_requested_at,
                         (SELECT COUNT(*) FROM paper_operations p WHERE p.user_id=u.id) operations
                         FROM users u ORDER BY CASE WHEN u.status='pending' THEN 0 ELSE 1 END, u.id""").fetchall()
                 return self.send_json(200, [{"user_id": r["id"], "email": r["email"], "is_admin": bool(r["is_admin"]),
-                                             "status": r["status"], "created_at": r["created_at"],
+                                             "status": r["status"], "created_at": r["created_at"], "reset_requested_at": r["reset_requested_at"],
                                              "operations": r["operations"]} for r in rows])
             if path == "/api/analysis":
                 asset = query.get("asset", ["EURUSD"])[0]
@@ -464,6 +488,7 @@ class Handler(BaseHTTPRequestHandler):
                                                   (email, hash_password(password, salt), salt.hex(), now_iso(), is_admin, status))
                             user_id = cursor.lastrowid
                             if status == "pending":
+                                notify_admins(f"👤 Novo cadastro pendente no IQ.NEXUS Market: {email}. Autorize ou recuse na aba Administração do painel.")
                                 return self.send_json(201, {"message": "Cadastro recebido! Aguarde a autorização do administrador para acessar o painel.",
                                                             "status": "pending"})
                     except Exception as exc:
@@ -484,6 +509,31 @@ class Handler(BaseHTTPRequestHandler):
                     row = conn.execute("SELECT is_admin FROM users WHERE id=?", (user_id,)).fetchone()
                 return self.send_json(200, {"token": make_token(user_id, email), "user_id": user_id, "email": email,
                                             "is_admin": bool(row and row["is_admin"])})
+
+            if path == "/api/auth/forgot":
+                email = str(body.get("email", "")).strip().lower()
+                with db() as conn:
+                    row = conn.execute("SELECT id FROM users WHERE email=?", (email,)).fetchone()
+                    if row:
+                        conn.execute("UPDATE users SET reset_requested_at=? WHERE id=?", (now_iso(), row["id"]))
+                if row:
+                    notify_admins(f"🔑 Pedido de redefinição de senha no IQ.NEXUS Market: {email}. Gere o link na aba Administração e envie para a pessoa.")
+                return self.send_json(200, {"message": "Pedido registrado. O administrador vai gerar um link de redefinição e enviar para você."})
+            if path == "/api/auth/reset":
+                token_value = str(body.get("token", ""))
+                new_password = str(body.get("password", ""))
+                if len(new_password) < 8:
+                    return self.send_json(400, {"detail": "A nova senha precisa de pelo menos 8 caracteres."})
+                token_hash = hashlib.sha256(token_value.encode()).hexdigest()
+                with db() as conn:
+                    row = conn.execute("SELECT * FROM password_resets WHERE token_hash=? AND used=0", (token_hash,)).fetchone()
+                    if not row or row["expires_at"] < now_iso():
+                        return self.send_json(400, {"detail": "Link inválido ou expirado. Peça um novo ao administrador."})
+                    salt = os.urandom(32)
+                    conn.execute("UPDATE users SET password_hash=?, salt=?, reset_requested_at=NULL WHERE id=?",
+                                 (hash_password(new_password, salt), salt.hex(), row["user_id"]))
+                    conn.execute("UPDATE password_resets SET used=1 WHERE id=?", (row["id"],))
+                return self.send_json(200, {"message": "Senha redefinida. Entre com a nova senha."})
 
             user = self.require_user()
             if not user: return
@@ -516,6 +566,21 @@ class Handler(BaseHTTPRequestHandler):
                     if cursor.rowcount == 0:
                         return self.send_json(404, {"detail": "Usuário não encontrado."})
                 return self.send_json(200, {"message": "Acesso autorizado." if new_status == "approved" else "Cadastro recusado."})
+            if path == "/api/admin/reset-link":
+                with db() as conn:
+                    me = conn.execute("SELECT is_admin FROM users WHERE id=?", (user_id,)).fetchone()
+                    if not me or not me["is_admin"]:
+                        return self.send_json(403, {"detail": "Acesso restrito ao administrador."})
+                    target = int(body.get("user_id", 0))
+                    exists = conn.execute("SELECT id FROM users WHERE id=?", (target,)).fetchone()
+                    if not exists:
+                        return self.send_json(404, {"detail": "Usuário não encontrado."})
+                    token_value = secrets.token_urlsafe(32)
+                    from datetime import timedelta
+                    expires = (datetime.now(timezone.utc) + timedelta(hours=1)).isoformat()
+                    conn.execute("INSERT INTO password_resets(user_id,token_hash,expires_at) VALUES(?,?,?)",
+                                 (target, hashlib.sha256(token_value.encode()).hexdigest(), expires))
+                return self.send_json(200, {"reset_path": f"/?reset={token_value}", "message": "Link gerado. Ele vale por 1 hora e só pode ser usado uma vez."})
             if path == "/api/config":
                 current = get_config(user_id)
                 if not body.get("telegram_token"):
