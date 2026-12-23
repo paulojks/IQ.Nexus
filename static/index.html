@@ -161,8 +161,59 @@ async function installApp(){if(!deferredInstall)return;deferredInstall.prompt();
 if('serviceWorker' in navigator){navigator.serviceWorker.register('/sw.js').catch(()=>{})}
 async function boot(){try{const me=await req('GET','/api/me');$('whoami').textContent=me.email+(me.is_admin?' · ADM':'')+(me.plan?' · Plano '+me.plan[0].toUpperCase()+me.plan.slice(1):'');$('logoutBtn').classList.remove('hidden')}catch(e){logout();return}const h=await req('GET','/api/health');$('asset').innerHTML=h.assets.map(a=>`<option ${a==='EURUSD'?'selected':''}>${a}</option>`).join('');$('auth').classList.add('hidden');$('landing').classList.add('hidden');$('app').classList.remove('hidden');await loadConfig();await loadAdmin();await analyze();await refresh();setInterval(refresh,15000)}
 async function loadConfig(){const c=await req('GET','/api/config');$('assets').value=c.assets.join(',');$('timeframe').value=c.timeframe;$('interval').value=c.interval_seconds;$('simMinutes').value=c.simulation_minutes;$('minScore').value=c.min_score;$('tgChat').value=c.telegram_chat_id||'';$('tgToken').placeholder=c.telegram_token_set?'Token já salvo — vazio mantém':'Opcional'}
-async function analyze(){try{const a=await req('GET',`/api/analysis?asset=${$('asset').value}&timeframe=${$('timeframe').value}`);$('price').textContent=a.price.toFixed(a.price<10?5:2);$('direction').innerHTML=`<b class="${a.direction==='COMPRA'?'green':a.direction==='VENDA'?'red':'yellow'}">${a.direction}</b> · ${a.asset} ${a.timeframe}`;$('score').textContent=(a.score>0?'+':'')+a.score;$('confidence').textContent='Confiança '+a.confidence;$('indicators').textContent=`Fonte: ${a.source} · ADX ${a.adx?a.adx.toFixed(0):'—'} · Tendência ${a.trend||'—'} · Timeframe maior ${a.confluence||'—'} · RSI ${a.rsi.toFixed(1)} · MACD hist. ${a.macd_histogram.toFixed(6)} · EMA9 ${a.ema_fast.toFixed(5)} · EMA21 ${a.ema_slow.toFixed(5)} · Bollinger ${a.bollinger_lower.toFixed(5)} / ${a.bollinger_middle.toFixed(5)} / ${a.bollinger_upper.toFixed(5)}`;$('reasons').innerHTML=a.reasons.map(r=>`<li>${r}</li>`).join('');draw(a.candles);renderSignal(a)}catch(e){$('direction').textContent=e.message}}
-function draw(c){const x=$('chart').getContext('2d'),w=1100,h=260;x.clearRect(0,0,w,h);const vals=c.flatMap(k=>[k.high,k.low]),min=Math.min(...vals),max=Math.max(...vals),pad=(max-min)*.08||1;const y=v=>h-15-((v-min+pad)/(max-min+2*pad))*(h-30);const step=w/c.length;c.forEach((k,i)=>{const cx=i*step+step/2;x.strokeStyle=k.close>=k.open?'#22c55e':'#ef4444';x.fillStyle=x.strokeStyle;x.beginPath();x.moveTo(cx,y(k.high));x.lineTo(cx,y(k.low));x.stroke();x.fillRect(cx-step*.3,y(Math.max(k.open,k.close)),step*.6,Math.max(2,Math.abs(y(k.open)-y(k.close))))})}
+async function analyze(){try{const a=await req('GET',`/api/analysis?asset=${$('asset').value}&timeframe=${$('timeframe').value}`);$('price').textContent=a.price.toFixed(a.price<10?5:2);$('direction').innerHTML=`<b class="${a.direction==='COMPRA'?'green':a.direction==='VENDA'?'red':'yellow'}">${a.direction}</b> · ${a.asset} ${a.timeframe}`;$('score').textContent=(a.score>0?'+':'')+a.score;$('confidence').textContent='Confiança '+a.confidence;$('indicators').textContent=`Fonte: ${a.source} · ADX ${a.adx?a.adx.toFixed(0):'—'} · Tendência ${a.trend||'—'} · Timeframe maior ${a.confluence||'—'} · RSI ${a.rsi.toFixed(1)} · MACD hist. ${a.macd_histogram.toFixed(6)} · EMA9 ${a.ema_fast.toFixed(5)} · EMA21 ${a.ema_slow.toFixed(5)} · Bollinger ${a.bollinger_lower.toFixed(5)} / ${a.bollinger_middle.toFixed(5)} / ${a.bollinger_upper.toFixed(5)}`;$('reasons').innerHTML=a.reasons.map(r=>`<li>${r}</li>`).join('');draw(a.candles,a);renderSignal(a)}catch(e){$('direction').textContent=e.message}}
+function draw(c,a){
+const cv=$('chart'),dpr=window.devicePixelRatio||1;
+const W=cv.clientWidth||1100,H=300;
+cv.width=W*dpr;cv.height=H*dpr;cv.style.height=H+'px';
+const x=cv.getContext('2d');x.scale(dpr,dpr);
+const padR=74,padL=8,padT=14,padB=22,pw=W-padL-padR,ph=H-padT-padB;
+const closes=c.map(k=>k.close);
+const ema=(vals,n)=>{const k=2/(n+1);let e=vals[0];return vals.map(v=>e=v*k+e*(1-k))};
+const ema9=ema(closes,9),ema21=ema(closes,21);
+const bb=c.map((k,i)=>{if(i<19)return null;const w=closes.slice(i-19,i+1);const m=w.reduce((s,v)=>s+v,0)/20;const sd=Math.sqrt(w.reduce((s,v)=>s+(v-m)**2,0)/20);return[m+2*sd,m,m-2*sd]});
+let min=Math.min(...c.map(k=>k.low)),max=Math.max(...c.map(k=>k.high));
+bb.forEach(b=>{if(b){min=Math.min(min,b[2]);max=Math.max(max,b[0])}});
+const pad=(max-min)*.07||1;min-=pad;max+=pad;
+const Y=v=>padT+(max-v)/(max-min)*ph;
+const step=pw/c.length,X=i=>padL+i*step+step/2;
+const dec=a&&a.price<10?5:2;
+// grade + precos
+x.font='11px Inter,system-ui,sans-serif';x.textBaseline='middle';
+for(let g=0;g<=4;g++){const v=min+(max-min)*g/4,y=Y(v);
+x.strokeStyle='rgba(147,164,195,.14)';x.beginPath();x.moveTo(padL,y);x.lineTo(padL+pw,y);x.stroke();
+x.fillStyle='#93a4c3';x.fillText(v.toFixed(dec),padL+pw+8,y)}
+// bandas de Bollinger
+const band=(idx,color)=>{x.strokeStyle=color;x.lineWidth=1;x.beginPath();let started=false;
+bb.forEach((b,i)=>{if(!b)return;const px=X(i),py=Y(b[idx]);started?x.lineTo(px,py):x.moveTo(px,py);started=true});x.stroke()};
+x.save();x.beginPath();let st=false;
+bb.forEach((b,i)=>{if(!b)return;const px=X(i),py=Y(b[0]);st?x.lineTo(px,py):x.moveTo(px,py);st=true});
+for(let i=bb.length-1;i>=0;i--){if(bb[i])x.lineTo(X(i),Y(bb[i][2]))}
+x.closePath();x.fillStyle='rgba(96,165,250,.07)';x.fill();x.restore();
+band(0,'rgba(96,165,250,.55)');band(2,'rgba(96,165,250,.55)');band(1,'rgba(96,165,250,.35)');
+// candles
+c.forEach((k,i)=>{const cx=X(i),up=k.close>=k.open,col=up?'#22c55e':'#ef4444';
+x.strokeStyle=col;x.fillStyle=col;x.lineWidth=1;
+x.beginPath();x.moveTo(cx,Y(k.high));x.lineTo(cx,Y(k.low));x.stroke();
+const bw=Math.max(2,step*.62),top=Y(Math.max(k.open,k.close)),bot=Y(Math.min(k.open,k.close));
+x.fillRect(cx-bw/2,top,bw,Math.max(1.5,bot-top))});
+// EMAs
+const line=(vals,color)=>{x.strokeStyle=color;x.lineWidth=1.6;x.beginPath();
+vals.forEach((v,i)=>i?x.lineTo(X(i),Y(v)):x.moveTo(X(i),Y(v)));x.stroke()};
+line(ema9,'#f5c518');line(ema21,'#c084fc');
+// preco atual
+const last=closes[closes.length-1],ly=Y(last),upLast=c[c.length-1].close>=c[c.length-1].open;
+x.strokeStyle=upLast?'rgba(34,197,94,.7)':'rgba(239,68,68,.7)';x.setLineDash([5,4]);
+x.beginPath();x.moveTo(padL,ly);x.lineTo(padL+pw,ly);x.stroke();x.setLineDash([]);
+x.fillStyle=upLast?'#22c55e':'#ef4444';
+const label=last.toFixed(dec),tw=x.measureText(label).width+12;
+x.beginPath();x.roundRect(padL+pw+2,ly-10,Math.max(tw,padR-4),20,5);x.fill();
+x.fillStyle='#0a0f1a';x.font='bold 11px Inter,system-ui,sans-serif';x.fillText(label,padL+pw+8,ly);
+// legenda
+x.font='11px Inter,system-ui,sans-serif';
+const leg=[['EMA9','#f5c518'],['EMA21','#c084fc'],['Bollinger','rgba(96,165,250,.9)']];
+let lx=padL+4;leg.forEach(([t,col])=>{x.fillStyle=col;x.fillRect(lx,padT-9,14,3);x.fillStyle='#a9bcd9';x.fillText(t,lx+18,padT-7);lx+=18+x.measureText(t).width+16});
+}
 function renderSignal(a){$('signalCard').className='card '+(a.direction==='COMPRA'?'buy':a.direction==='VENDA'?'sell':'');const ok=a.direction!=='NEUTRO';const cor=a.direction==='COMPRA'?'green':a.direction==='VENDA'?'red':'yellow';const validade=$('simMinutes').value||5;$('signalBody').innerHTML=ok?`<div class="big ${cor}">${a.direction==='COMPRA'?'🟢':'🔴'} ${a.direction} · ${a.asset}</div><p>Timeframe <b>${a.timeframe}</b> · Preço de referência <b>${a.price.toFixed(a.price<10?5:2)}</b> · Força <b>${a.confidence}</b> (score ${a.score>0?'+':''}${a.score}) · Validade sugerida <b>${validade} min</b></p><p class="muted">Confira o preço na sua plataforma antes de operar manualmente.</p>`:`<div class="big yellow">⚪ SEM SINAL · ${a.asset}</div><p class="muted">Score ${a.score>0?'+':''}${a.score} — indicadores sem direção clara agora. Aguarde o monitor encontrar um sinal forte ou analise outro ativo/timeframe.</p>`}
 async function saveConfig(){await req('POST','/api/config',{assets:$('assets').value.split(',').map(s=>s.trim()).filter(Boolean),timeframe:$('timeframe').value,interval_seconds:+$('interval').value,simulation_minutes:+$('simMinutes').value,min_score:+$('minScore').value,telegram_token:$('tgToken').value,telegram_chat_id:$('tgChat').value});$('tgToken').value='';alert('Configurações salvas')}
 async function monitor(action){await saveConfig();const d=await req('POST','/api/monitor/'+action,{});alert(d.message);refresh()}
