@@ -133,6 +133,7 @@ Nenhuma credencial de corretora é pedida ou armazenada. O IQ.NEXUS não executa
 <nav class="tabs">
 <button class="tab active" id="tabBtn-dashboard" onclick="showTab('dashboard')">📊 Dashboard</button>
 <button class="tab" id="tabBtn-monitor" onclick="showTab('monitor')">📡 Monitor de sinais</button>
+<button class="tab" id="tabBtn-bank" onclick="showTab('bank')">💰 Minha banca</button>
 <button class="tab" id="tabBtn-help" onclick="showTab('help')">❓ Ajuda</button>
 <button class="tab hidden" id="tabBtn-admin" onclick="showTab('admin')">🛠️ Administração</button>
 </nav>
@@ -147,6 +148,9 @@ Nenhuma credencial de corretora é pedida ou armazenada. O IQ.NEXUS não executa
 <div class="card"><h2>Calendário econômico</h2>
 <p class="muted">Eventos de impacto médio e alto nas próximas horas (horário de Fortaleza). Perto de notícia forte, o preço pode andar contra qualquer sinal — cautela redobrada.</p>
 <div id="calendarList">Carregando…</div></div>
+<div class="card"><h2>Gráfico e indicadores</h2><canvas id="chart" width="1100" height="260"></canvas><div id="candleInfo" class="muted">Toque ou passe o mouse sobre um candle para ver os valores dele.</div><div id="indicators" class="muted"></div><ul id="reasons"></ul></div>
+</div>
+<div id="tab-bank" class="hidden">
 <div class="card"><h2>Meu diário de operações</h2>
 <p class="muted">Registre as operações que você fez e acompanhe seu resultado pessoal.</p>
 <div class="grid">
@@ -168,7 +172,6 @@ Nenhuma credencial de corretora é pedida ou armazenada. O IQ.NEXUS não executa
 </div>
 <div id="bankResult" style="margin-top:12px"></div>
 <p class="muted">Projeção matemática, não promessa: resultado real varia e sequência de perdas acontece mesmo com assertividade acima de 50%.</p></div>
-<div class="card"><h2>Gráfico e indicadores</h2><canvas id="chart" width="1100" height="260"></canvas><div id="candleInfo" class="muted">Toque ou passe o mouse sobre um candle para ver os valores dele.</div><div id="indicators" class="muted"></div><ul id="reasons"></ul></div>
 </div>
 <div id="tab-monitor" class="hidden">
 <div class="card"><h2>Monitor de sinais</h2><p class="muted">Vigia os ativos, e quando o score atinge o mínimo, gera o sinal, registra no histórico e avisa no Telegram. Você opera manualmente na plataforma que quiser — o painel não executa ordens.</p>
@@ -261,7 +264,7 @@ async function sendBackup(){try{alert((await req('POST','/api/admin/backup/send'
 async function renew(id){try{alert((await req('POST','/api/admin/renew',{user_id:id,days:30})).message);loadAdmin()}catch(e){alert(e.message)}}
 async function savePix(){try{alert((await req('POST','/api/admin/settings',{pix_key:$('pixKeyInput').value,pix_name:$('pixNameInput').value})).message)}catch(e){alert(e.message)}}
 async function auth(kind){try{const d=await req('POST','/api/auth/'+kind,{email:$('email').value,password:$('password').value,plan:chosenPlan});if(d.status==='pending'){$('authMsg').textContent='✅ '+d.message;return}token=d.token;localStorage.setItem('iqnexus_token',token);boot()}catch(e){$('authMsg').textContent=e.message}}
-function showTab(name){['dashboard','monitor','help','admin'].forEach(t=>{$('tab-'+t).classList.toggle('hidden',t!==name);$('tabBtn-'+t).classList.toggle('active',t===name)})}
+function showTab(name){['dashboard','monitor','bank','help','admin'].forEach(t=>{$('tab-'+t).classList.toggle('hidden',t!==name);$('tabBtn-'+t).classList.toggle('active',t===name)})}
 function logout(){token='';localStorage.removeItem('iqnexus_token');location.reload()}
 function candleAt(ev){if(!chartState)return;const cv=$('chart'),r=cv.getBoundingClientRect();
 const px=(ev.touches?ev.touches[0].clientX:ev.clientX)-r.left;
