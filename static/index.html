@@ -133,6 +133,7 @@ Nenhuma credencial de corretora é pedida ou armazenada. O IQ.NEXUS não executa
 <nav class="tabs">
 <button class="tab active" id="tabBtn-dashboard" onclick="showTab('dashboard')">📊 Dashboard</button>
 <button class="tab" id="tabBtn-monitor" onclick="showTab('monitor')">📡 Monitor de sinais</button>
+<button class="tab" id="tabBtn-help" onclick="showTab('help')">❓ Ajuda</button>
 <button class="tab hidden" id="tabBtn-admin" onclick="showTab('admin')">🛠️ Administração</button>
 </nav>
 <div id="tab-dashboard">
@@ -193,6 +194,39 @@ Nenhuma credencial de corretora é pedida ou armazenada. O IQ.NEXUS não executa
 </div></div>
 <div class="card"><h2>Histórico de sinais</h2><p class="muted">Cada sinal é conferido após a validade para medir a assertividade com transparência.</p><button class="secondary" onclick="exportHistory('csv')">⬇ Exportar CSV</button><button class="secondary" onclick="exportHistory('pdf')">⬇ Exportar PDF</button><table><thead><tr><th>#</th><th>Ativo</th><th>Direção</th><th>Entrada</th><th>Saída</th><th>Variação</th><th>Resultado</th></tr></thead><tbody id="ops"></tbody></table></div>
 </div>
+<div id="tab-help" class="hidden">
+<div class="card"><h2>Ajuda — como usar o IQ.NEXUS</h2>
+<p class="muted">Guia rápido para aproveitar o painel. Toque em cada tópico para abrir.</p>
+
+<details><summary><b>1. Como recebo os sinais no Telegram?</b></summary>
+<p>Na aba <b>Monitor de sinais</b>, informe o token do seu bot e o seu Chat ID, salve e clique em <b>Testar Telegram</b>. Se a mensagem de teste chegar, está pronto: cada sinal novo cai direto no seu Telegram, mesmo com o painel fechado. Para criar o bot, fale com o <b>@BotFather</b> no Telegram, envie <b>/newbot</b> e copie o token que ele gerar. Para descobrir seu Chat ID, fale com o <b>@userinfobot</b>.</p></details>
+
+<details><summary><b>2. Como leio um sinal?</b></summary>
+<p>Cada sinal traz: <b>ativo</b> (ex.: EURUSD), <b>direção</b> (🟢 COMPRA ou 🔴 VENDA), <b>timeframe</b> (ex.: 5m), <b>preço de referência</b>, <b>score</b> (força, de 3 a 7) e <b>validade</b> em minutos. Confira o preço na sua plataforma antes de operar: se já andou muito do preço de referência, pule o sinal. Você opera manualmente onde quiser — o IQ.NEXUS não executa ordens nem pede senha de corretora.</p></details>
+
+<details><summary><b>3. O que é o score?</b></summary>
+<p>É a força da leitura dos indicadores (RSI, MACD, Bollinger e médias móveis). Score 3 é o mínimo para gerar sinal; scores maiores indicam leitura mais esticada ou mais alinhada. Na aba Monitor você vê a assertividade por score no histórico — use para decidir seu filtro. No plano Elite dá para personalizar o score mínimo.</p></details>
+
+<details><summary><b>4. Como configuro o monitor?</b></summary>
+<p>Na aba <b>Monitor de sinais</b>: escolha os ativos separados por vírgula, o intervalo de varredura, a validade do sinal e o score mínimo. Salve e clique em <b>Iniciar monitor</b>. Ele roda no servidor 24h — pode fechar o navegador e desligar o computador. Se o servidor reiniciar, o monitor religa sozinho.</p></details>
+
+<details><summary><b>5. O que são os alertas de preço?</b></summary>
+<p>Na aba Monitor, cartão <b>Alertas de preço</b>: marque um nível (ex.: EURUSD acima de 1,0850) e receba aviso no Telegram quando o preço tocar. Útil para suas próprias análises, além dos sinais automáticos.</p></details>
+
+<details><summary><b>6. Como uso a calculadora de banca e o diário?</b></summary>
+<p>No Dashboard, a <b>calculadora</b> mostra quanto arriscar por operação a partir da sua banca e do risco escolhido — o comum entre profissionais é 1–2% por operação. O <b>diário</b> registra suas operações reais e mostra seu acerto pessoal e resultado acumulado. Quem acompanha os próprios números decide melhor.</p></details>
+
+<details><summary><b>7. Para que serve o calendário econômico?</b></summary>
+<p>Lista os eventos que mexem com o mercado (juros, emprego, inflação). Perto de notícia de alto impacto (🔴), o preço pode andar contra qualquer análise. Muita gente prefere esperar a poeira baixar antes de operar.</p></details>
+
+<details><summary><b>8. Esqueci minha senha. E agora?</b></summary>
+<p>Na tela de entrada, clique em <b>Esqueci minha senha</b>. O administrador recebe o aviso e envia um link de redefinição válido por 1 hora. Use uma senha exclusiva para o IQ.NEXUS.</p></details>
+
+<details><summary><b>9. Como funciona a assinatura?</b></summary>
+<p>O pagamento é via Pix, com preço de fundador travado enquanto você mantiver a assinatura e <b>7 dias de garantia</b>. Ao vencer, o acesso pausa até a renovação — você recebe aviso antes. Para renovar ou mudar de plano, fale com o administrador.</p></details>
+
+<p class="muted" style="margin-top:14px">⚠️ Sinais são leituras estatísticas de indicadores, sem garantia de resultado. Opere com gestão de banca e por sua conta e risco. Rentabilidade passada não garante rentabilidade futura.</p>
+</div></div>
 <div id="tab-admin" class="hidden">
 <div class="card"><h2>Dados de pagamento (Pix)</h2><p class="muted">A chave e o nome aparecem para quem for assinar, na tela de cadastro.</p>
 <label>Chave Pix</label><input id="pixKeyInput" placeholder="e-mail, telefone, CPF ou chave aleatória">
@@ -222,7 +256,7 @@ async function sendBackup(){try{alert((await req('POST','/api/admin/backup/send'
 async function renew(id){try{alert((await req('POST','/api/admin/renew',{user_id:id,days:30})).message);loadAdmin()}catch(e){alert(e.message)}}
 async function savePix(){try{alert((await req('POST','/api/admin/settings',{pix_key:$('pixKeyInput').value,pix_name:$('pixNameInput').value})).message)}catch(e){alert(e.message)}}
 async function auth(kind){try{const d=await req('POST','/api/auth/'+kind,{email:$('email').value,password:$('password').value,plan:chosenPlan});if(d.status==='pending'){$('authMsg').textContent='✅ '+d.message;return}token=d.token;localStorage.setItem('iqnexus_token',token);boot()}catch(e){$('authMsg').textContent=e.message}}
-function showTab(name){['dashboard','monitor','admin'].forEach(t=>{$('tab-'+t).classList.toggle('hidden',t!==name);$('tabBtn-'+t).classList.toggle('active',t===name)})}
+function showTab(name){['dashboard','monitor','help','admin'].forEach(t=>{$('tab-'+t).classList.toggle('hidden',t!==name);$('tabBtn-'+t).classList.toggle('active',t===name)})}
 function logout(){token='';localStorage.removeItem('iqnexus_token');location.reload()}
 function candleAt(ev){if(!chartState)return;const cv=$('chart'),r=cv.getBoundingClientRect();
 const px=(ev.touches?ev.touches[0].clientX:ev.clientX)-r.left;
