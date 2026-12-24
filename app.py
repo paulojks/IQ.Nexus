@@ -711,6 +711,8 @@ class Handler(BaseHTTPRequestHandler):
                 self.end_headers(); self.wfile.write(body); return
             if path == "/api/health":
                 return self.send_json(200, {"status": "healthy", "mode": "signals-for-manual-trading", "assets": supported_assets()})
+            if path == "/api/public/announcement":
+                return self.send_json(200, {"announcement": get_setting("announcement", "")})
             if path == "/api/calendar":
                 return self.send_json(200, {"events": economic_calendar()})
             if path == "/api/public/stats":
@@ -1023,6 +1025,15 @@ class Handler(BaseHTTPRequestHandler):
                     conn.execute("UPDATE users SET plan_expires_at=?, status='approved', expiry_alerted_on=NULL WHERE id=?",
                                  (expires, target))
                 return self.send_json(200, {"message": f"Assinatura renovada por {days} dias, até {expires[:10]}.", "plan_expires_at": expires})
+            if path == "/api/admin/announcement":
+                with db() as conn:
+                    me = conn.execute("SELECT is_admin FROM users WHERE id=?", (user_id,)).fetchone()
+                if not me or not me["is_admin"]:
+                    return self.send_json(403, {"detail": "Apenas o administrador pode publicar avisos."})
+                text = str(body.get("announcement", "")).strip()[:300]
+                with db() as conn:
+                    conn.execute("INSERT OR REPLACE INTO settings(key,value) VALUES('announcement',?)", (text,))
+                return self.send_json(200, {"message": "Aviso publicado no painel." if text else "Aviso removido."})
             if path == "/api/admin/settings":
                 with db() as conn:
                     me = conn.execute("SELECT is_admin FROM users WHERE id=?", (user_id,)).fetchone()
