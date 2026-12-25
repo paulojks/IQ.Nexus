@@ -575,6 +575,9 @@ def worker(user_id: int) -> None:
                         continue
                     stale_warned.discard(asset)
                     add_log(user_id, f"{asset} {config['timeframe']}: {analysis.price:.5f} | score {analysis.score:+d} | {analysis.direction} | RSI {analysis.rsi:.1f}")
+                    if analysis.direction == "NEUTRO" and abs(analysis.score) >= config["min_score"]:
+                        motivos = [r for r in analysis.reasons if "bloqueado" in r or "contra" in r or "ADX" in r]
+                        add_log(user_id, f"{asset}: score {analysis.score:+d} sem sinal — {' '.join(motivos) if motivos else 'filtro de confluência/tendência'}")
                     cooldown = config["simulation_minutes"] * 60
                     if analysis.direction != "NEUTRO" and abs(analysis.score) >= config["min_score"] and time.time() - last_signal.get(asset, 0) >= cooldown:
                         last_signal[asset] = time.time()
@@ -848,9 +851,10 @@ class Handler(BaseHTTPRequestHandler):
                     row = conn.execute("""SELECT COUNT(*) total,
                         SUM(CASE WHEN result='win' THEN 1 ELSE 0 END) wins,
                         SUM(CASE WHEN result='loss' THEN 1 ELSE 0 END) losses,
+                        SUM(CASE WHEN result='draw' THEN 1 ELSE 0 END) draws,
                         SUM(CASE WHEN result IS NULL THEN 1 ELSE 0 END) open
                         FROM paper_operations WHERE user_id=?""", (user_id,)).fetchone()
-                total, wins, losses, open_ops = row["total"] or 0, row["wins"] or 0, row["losses"] or 0, row["open"] or 0
+                total, wins, losses, draws, open_ops = row["total"] or 0, row["wins"] or 0, row["losses"] or 0, row["draws"] or 0, row["open"] or 0
                 closed = wins + losses
                 def breakdown(column):
                     assert column in {"asset", "ABS(score)", "direction"}
@@ -866,7 +870,7 @@ class Handler(BaseHTTPRequestHandler):
                         out.append({"label": str(r["label"]), "total": r["total"] or 0, "wins": w, "losses": l,
                                     "open": r["open"] or 0, "winrate": round(w / (w + l) * 100, 1) if (w + l) else 0})
                     return out
-                return self.send_json(200, {"total": total, "wins": wins, "losses": losses, "open": open_ops,
+                return self.send_json(200, {"total": total, "wins": wins, "losses": losses, "draws": draws, "open": open_ops,
                                             "winrate": round(wins / closed * 100, 1) if closed else 0,
                                             "by_asset": breakdown("asset"),
                                             "by_score": breakdown("ABS(score)"),
