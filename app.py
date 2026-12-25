@@ -899,10 +899,12 @@ class Handler(BaseHTTPRequestHandler):
                                         (user_id,)).fetchall()
                 entries = [dict(r) for r in rows]
                 wins = sum(1 for e in entries if e["result"] == "win")
+                losses = sum(1 for e in entries if e["result"] == "loss")
                 total = len(entries)
+                decided = wins + losses
                 return self.send_json(200, {"entries": entries, "total": total, "wins": wins,
-                                            "losses": total - wins,
-                                            "winrate": round(wins / total * 100, 1) if total else 0,
+                                            "losses": losses, "draws": total - decided,
+                                            "winrate": round(wins / decided * 100, 1) if decided else 0,
                                             "profit": round(sum(e["profit"] for e in entries), 2)})
             if path == "/api/alerts":
                 with db() as conn:
@@ -1148,10 +1150,12 @@ class Handler(BaseHTTPRequestHandler):
                 except Exception:
                     amount, profit = 0, 0
                 if asset not in supported_assets() or direction not in ("COMPRA", "VENDA") \
-                        or result not in ("win", "loss") or amount <= 0:
+                        or result not in ("win", "loss", "draw") or amount <= 0:
                     return self.send_json(400, {"detail": "Confira ativo, direção, valor e resultado da operação."})
                 if result == "loss" and profit > 0:
                     profit = -profit
+                if result == "draw":
+                    profit = 0
                 with db() as conn:
                     cursor = conn.execute(
                         "INSERT INTO journal(user_id,asset,direction,amount,result,profit,created_at) VALUES(?,?,?,?,?,?,?)",
