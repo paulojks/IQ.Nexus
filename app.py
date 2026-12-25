@@ -1345,6 +1345,11 @@ def watchdog() -> None:
 
 def main() -> None:
     init_db()
+    try:
+        with db() as conn:
+            conn.execute("UPDATE paper_operations SET result='draw' WHERE result IN ('win','loss') AND change_percent IS NOT NULL AND ABS(change_percent) < 0.0005")
+    except Exception:
+        pass
     resume_monitors()
     threading.Thread(target=watchdog, daemon=True).start()
     port = int(os.environ.get("PORT", "8000"))
