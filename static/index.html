@@ -208,7 +208,8 @@ Nenhuma credencial de corretora é pedida ou armazenada. O IQ.NEXUS não executa
 <p>Cada sinal traz: <b>ativo</b> (ex.: EURUSD), <b>direção</b> (🟢 COMPRA ou 🔴 VENDA), <b>timeframe</b> (ex.: 5m), <b>preço de referência</b>, <b>score</b> (força, de 3 a 7) e <b>validade</b> em minutos. Confira o preço na sua plataforma antes de operar: se já andou muito do preço de referência, pule o sinal. Você opera manualmente onde quiser — o IQ.NEXUS não executa ordens nem pede senha de corretora.</p></details>
 
 <details><summary><b>3. O que é o score?</b></summary>
-<p>É a força da leitura dos indicadores (RSI, MACD, Bollinger e médias móveis). Score 3 é o mínimo para gerar sinal; scores maiores indicam leitura mais esticada ou mais alinhada. Na aba Monitor você vê a assertividade por score no histórico — use para decidir seu filtro. No plano Elite dá para personalizar o score mínimo.</p></details>
+<p>É a força da leitura dos indicadores (RSI, MACD, Bollinger e médias móveis). Score 3 é o mínimo para gerar sinal; scores maiores indicam leitura mais esticada ou mais alinhada — mas score maior nem sempre acerta mais: confira a assertividade por score na aba Monitor e use para decidir seu filtro. No plano Elite dá para personalizar o score mínimo.</p>
+<p><b>Score alto sem sinal?</b> Existe um filtro de confluência: se a tendência do timeframe maior (ou das médias EMA21/EMA50) estiver contra a direção do score, o sinal é bloqueado para não operar contra a maré. O motivo aparece no log do monitor, ex.: "score -6 sem sinal — timeframe 1h em alta contra a venda".</p></details>
 
 <details><summary><b>4. Como configuro o monitor?</b></summary>
 <p>Na aba <b>Monitor de sinais</b>: escolha os ativos separados por vírgula, o intervalo de varredura, a validade do sinal e o score mínimo. Salve e clique em <b>Iniciar monitor</b>. Ele roda no servidor 24h — pode fechar o navegador e desligar o computador. Se o servidor reiniciar, o monitor religa sozinho.</p></details>
@@ -225,7 +226,11 @@ Nenhuma credencial de corretora é pedida ou armazenada. O IQ.NEXUS não executa
 <details><summary><b>8. Esqueci minha senha. E agora?</b></summary>
 <p>Na tela de entrada, clique em <b>Esqueci minha senha</b>. O administrador recebe o aviso e envia um link de redefinição válido por 1 hora. Use uma senha exclusiva para o IQ.NEXUS.</p></details>
 
-<details><summary><b>9. Como funciona a assinatura?</b></summary>
+<details><summary><b>9. Empate, mercado fechado e assertividade</b></summary>
+<p>Cada sinal é conferido ao fim da validade: <b>✅ acerto</b>, <b>❌ erro</b> ou <b>➖ empate</b>, quando o preço praticamente não andou. Empates ficam fora da conta da assertividade — ela é acertos ÷ (acertos + erros) — e aparecem nas tabelas de recorte para a conta fechar.</p>
+<p>Em feriado e fim de semana, forex e ouro param: o monitor detecta preço congelado ou candle velho, suspende os sinais daquele ativo e avisa no log ("sinais suspensos até o dado voltar"). Cripto roda 24h e não para. Quando o mercado reabre, os sinais voltam sozinhos.</p></details>
+
+<details><summary><b>10. Como funciona a assinatura?</b></summary>
 <p>O pagamento é via Pix, com preço de fundador travado enquanto você mantiver a assinatura e <b>7 dias de garantia</b>. Ao vencer, o acesso pausa até a renovação — você recebe aviso antes. Para renovar ou mudar de plano, fale com o administrador.</p></details>
 
 <p class="muted" style="margin-top:14px">⚠️ Sinais são leituras estatísticas de indicadores, sem garantia de resultado. Opere com gestão de banca e por sua conta e risco. Rentabilidade passada não garante rentabilidade futura.</p>
