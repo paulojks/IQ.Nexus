@@ -15,7 +15,7 @@ button{transition:transform .08s,filter .15s;border:0;border-radius:9px;padding:
 button:hover{filter:brightness(1.1)}button:active{transform:translateY(1px)}button.secondary{background:#26365a;color:var(--text);border:1px solid var(--line)}
 input:focus,select:focus{outline:2px solid var(--accent);outline-offset:1px}button.danger{background:var(--red);color:white}
 .big{font-size:34px;font-weight:900}.muted{color:var(--muted)}.green{color:var(--green)}.red{color:var(--red)}.yellow{color:var(--accent)}
-table{width:100%;border-collapse:collapse;font-size:14px;display:block;overflow-x:auto;white-space:nowrap}th,td{text-align:left;padding:9px 10px;border-bottom:1px solid var(--line)}th{color:var(--muted);font-size:12px;text-transform:uppercase;letter-spacing:.04em}tbody tr:hover{background:rgba(245,197,24,.04)}
+table{width:100%;border-collapse:collapse;font-size:13px;display:block;overflow-x:auto;white-space:nowrap}.grid table{font-size:12px}.grid th,.grid td{padding:7px 5px}th,td{text-align:left;padding:9px 10px;border-bottom:1px solid var(--line)}th{color:var(--muted);font-size:12px;text-transform:uppercase;letter-spacing:.04em}tbody tr:hover{background:rgba(245,197,24,.04)}
 pre{white-space:pre-wrap;max-height:300px;overflow:auto;background:#080e1a;padding:14px;border-radius:10px;color:#c8d5ef}
 .hidden{display:none}
 .hero{text-align:center;padding:44px 20px 30px}
@@ -191,9 +191,9 @@ Nenhuma credencial de corretora é pedida ou armazenada. O IQ.NEXUS não executa
 <div id="alertList" style="margin-top:10px"></div></div>
 <div class="card"><h2>Assertividade detalhada</h2><p class="muted">Recorte dos sinais já conferidos. Amostras pequenas oscilam muito — leia junto com a quantidade de sinais.</p>
 <div class="grid">
-<div><h3>Por ativo</h3><table><thead><tr><th>Ativo</th><th>Sinais</th><th>Acertos</th><th>Erros</th><th>Empates</th><th>Assertividade</th></tr></thead><tbody id="statsAsset"></tbody></table></div>
-<div><h3>Por score</h3><table><thead><tr><th>Score</th><th>Sinais</th><th>Acertos</th><th>Erros</th><th>Empates</th><th>Assertividade</th></tr></thead><tbody id="statsScore"></tbody></table></div>
-<div><h3>Por direção</h3><table><thead><tr><th>Direção</th><th>Sinais</th><th>Acertos</th><th>Erros</th><th>Empates</th><th>Assertividade</th></tr></thead><tbody id="statsDirection"></tbody></table></div>
+<div><h3>Por ativo</h3><table><thead><tr><th>Ativo</th><th>Sinais</th><th>Acertos</th><th>Erros</th><th>Empates</th><th>%</th></tr></thead><tbody id="statsAsset"></tbody></table></div>
+<div><h3>Por score</h3><table><thead><tr><th>Score</th><th>Sinais</th><th>Acertos</th><th>Erros</th><th>Empates</th><th>%</th></tr></thead><tbody id="statsScore"></tbody></table></div>
+<div><h3>Por direção</h3><table><thead><tr><th>Direção</th><th>Sinais</th><th>Acertos</th><th>Erros</th><th>Empates</th><th>%</th></tr></thead><tbody id="statsDirection"></tbody></table></div>
 </div></div>
 <div class="card"><h2>Histórico de sinais</h2><p class="muted">Cada sinal é conferido após a validade para medir a assertividade com transparência.</p><button class="secondary" onclick="exportHistory('csv')">⬇ Exportar CSV</button><button class="secondary" onclick="exportHistory('pdf')">⬇ Exportar PDF</button><table><thead><tr><th>#</th><th>Ativo</th><th>Direção</th><th>Entrada</th><th>Saída</th><th>Variação</th><th>Resultado</th></tr></thead><tbody id="ops"></tbody></table></div>
 </div>
