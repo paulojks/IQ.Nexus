@@ -103,27 +103,87 @@ def make_icon(size: int) -> bytes:
 
 
 def make_pdf(lines: list[str]) -> bytes:
+    return make_report_pdf(lines)
+
+
+def make_report_pdf(lines: list[str], rows: list | None = None) -> bytes:
+    """Relatório profissional: faixa de título, resumo, tabela zebrada, rodapé."""
     def esc(text: str) -> str:
-        return text.replace("\\", "/").replace("(", "[").replace(")", "]").encode("latin-1", "replace").decode("latin-1")
-    pages = [lines[i:i + 48] for i in range(0, max(len(lines), 1), 48)] or [[]]
+        return str(text).replace("\\", "/").replace("(", "[").replace(")", "]").encode("latin-1", "replace").decode("latin-1")
+
+    title = lines[0] if lines else "IQ.NEXUS Market"
+    subtitle = lines[1] if len(lines) > 1 else ""
+    summary = lines[2] if len(lines) > 2 else ""
+    body = lines[5:-2] if rows is None and len(lines) > 7 else []
+    footer_note = lines[-1] if lines else ""
+
+    per_page = 38
+    if rows is not None:
+        pages_data = [rows[i:i + per_page] for i in range(0, max(len(rows), 1), per_page)]
+    else:
+        pages_data = [body[i:i + per_page] for i in range(0, max(len(body), 1), per_page)]
+
     objects: list[bytes] = []
+
     def add(obj: bytes) -> int:
         objects.append(obj)
         return len(objects)
-    font_id = add(b"<< /Type /Font /Subtype /Type1 /BaseFont /Courier >>")
-    page_ids = []
-    for page in pages:
-        content = ["BT /F1 10 Tf 40 800 Td 14 TL"]
-        for line in page:
-            content.append(f"({esc(line)}) Tj T*")
-        content.append("ET")
-        stream = "\n".join(content).encode("latin-1", "replace")
-        content_id = add(b"<< /Length " + str(len(stream)).encode() + b" >>\nstream\n" + stream + b"\nendstream")
-        page_ids.append((content_id, None))
-    pages_id_placeholder = len(objects) + len(page_ids) + 1
+
+    font_id = add(b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>")
+    font_bold_id = add(b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold >>")
+    page_contents = []
+    total_pages = len(pages_data)
+    for pno, page in enumerate(pages_data, 1):
+        c = []
+        # faixa superior escura com título
+        c.append("0.05 0.09 0.18 rg 0 762 595 80 re f")
+        c.append("0.96 0.77 0.09 rg 0 758 595 4 re f")
+        c.append(f"BT /F2 20 Tf 1 1 1 rg 40 800 Td ({esc(title)}) Tj ET")
+        c.append(f"BT /F1 10 Tf 0.75 0.82 0.95 rg 40 782 Td ({esc(subtitle)}) Tj ET")
+        if pno == 1 and summary:
+            c.append("0.93 0.95 0.99 rg 40 712 515 34 re f")
+            c.append(f"BT /F2 11 Tf 0.05 0.09 0.18 rg 52 724 Td ({esc(summary)}) Tj ET")
+            y = 692
+        else:
+            y = 730
+        # cabeçalho da tabela
+        cols = [(40, "#"), (75, "Ativo"), (140, "TF"), (175, "Direcao"), (245, "Score"),
+                (295, "Entrada"), (375, "Saida"), (455, "Var %"), (505, "Resultado")]
+        c.append(f"0.10 0.16 0.30 rg 40 {y - 4} 515 20 re f")
+        for x, label in cols:
+            c.append(f"BT /F2 9 Tf 1 1 1 rg {x} {y + 2} Td ({label}) Tj ET")
+        y -= 20
+        for i, item in enumerate(page):
+            if i % 2 == 0:
+                c.append(f"0.97 0.98 1 rg 40 {y - 4} 515 16 re f")
+            if rows is not None:
+                r = item
+                result = {"win": "acerto", "loss": "erro", "draw": "empate"}.get(r["result"], "em validade")
+                vals = [str(r["id"]), r["asset"], r["timeframe"], r["direction"], str(r["score"]),
+                        f"{r['entry_price']:.5f}", f"{r['exit_price']:.5f}" if r["exit_price"] is not None else "-",
+                        f"{r['change_percent']:+.4f}" if r["change_percent"] is not None else "-", result]
+            else:
+                vals = [str(item)]
+            for (x, _), val in zip(cols, vals):
+                color = "0.10 0.10 0.10"
+                if val == "acerto":
+                    color = "0.05 0.55 0.25"
+                elif val == "erro":
+                    color = "0.80 0.15 0.15"
+                elif val == "empate":
+                    color = "0.45 0.45 0.45"
+                c.append(f"BT /F1 9 Tf {color} rg {x} {y} Td ({esc(val)}) Tj ET")
+            y -= 16
+        # rodapé
+        c.append("0.85 0.88 0.94 rg 40 44 515 1 re f")
+        c.append(f"BT /F1 8 Tf 0.40 0.45 0.55 rg 40 32 Td ({esc(footer_note[:110])}) Tj ET")
+        c.append(f"BT /F1 8 Tf 0.40 0.45 0.55 rg 500 32 Td (Pagina {pno} de {total_pages}) Tj ET")
+        stream = "\n".join(c).encode("latin-1", "replace")
+        page_contents.append(add(b"<< /Length " + str(len(stream)).encode() + b" >>\nstream\n" + stream + b"\nendstream"))
+    pages_id_placeholder = len(objects) + len(page_contents) + 1
     final_page_ids = []
-    for content_id, _ in page_ids:
-        pid = add(f"<< /Type /Page /Parent {pages_id_placeholder} 0 R /MediaBox [0 0 595 842] /Contents {content_id} 0 R /Resources << /Font << /F1 {font_id} 0 R >> >> >>".encode())
+    for content_id in page_contents:
+        pid = add(f"<< /Type /Page /Parent {pages_id_placeholder} 0 R /MediaBox [0 0 595 842] /Contents {content_id} 0 R /Resources << /Font << /F1 {font_id} 0 R /F2 {font_bold_id} 0 R >> >> >>".encode())
         final_page_ids.append(pid)
     kids = " ".join(f"{pid} 0 R" for pid in final_page_ids)
     pages_id = add(f"<< /Type /Pages /Kids [{kids}] /Count {len(final_page_ids)} >>".encode())
@@ -828,7 +888,7 @@ class Handler(BaseHTTPRequestHandler):
                                  f"{r['entry_price']:>12} {str(r['exit_price'] if r['exit_price'] is not None else '-'):>12} "
                                  f"{(f"{r['change_percent']:.4f}" if r['change_percent'] is not None else '-'):>9}  {result}")
                 lines += ["", "Sinais gerados por indicadores tecnicos. Nao ha garantia de resultado."]
-                return self.send_file(make_pdf(lines), "application/pdf", f"iq-nexus-sinais-{stamp}.pdf")
+                return self.send_file(make_report_pdf(lines, rows=[dict(r) for r in rows]), "application/pdf", f"iq-nexus-sinais-{stamp}.pdf")
             if path == "/api/journal":
                 with db() as conn:
                     rows = conn.execute("SELECT * FROM journal WHERE user_id=? ORDER BY id DESC LIMIT 100",
