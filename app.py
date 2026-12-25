@@ -536,6 +536,7 @@ def worker(user_id: int) -> None:
     except Exception:
         pass
     error_streak = 0
+    stale_warned: set[str] = set()
     try:
         while _running.get(user_id):
             _last_cycle[user_id] = time.time()
@@ -553,6 +554,14 @@ def worker(user_id: int) -> None:
                     break
                 try:
                     analysis = analyze(asset, config["timeframe"])
+                    tf_minutes = {"1m": 1, "5m": 5, "15m": 15, "30m": 30, "1h": 60, "4h": 240, "1d": 1440}.get(config["timeframe"], 5)
+                    candle_age = time.time() - analysis.candle_time
+                    if candle_age > (2 * tf_minutes + 5) * 60:
+                        if asset not in stale_warned:
+                            stale_warned.add(asset)
+                            add_log(user_id, f"{asset}: mercado fechado ou dado parado (candle de {int(candle_age // 60)} min atrás) — sinais suspensos até o dado voltar.")
+                        continue
+                    stale_warned.discard(asset)
                     add_log(user_id, f"{asset} {config['timeframe']}: {analysis.price:.5f} | score {analysis.score:+d} | {analysis.direction} | RSI {analysis.rsi:.1f}")
                     cooldown = config["simulation_minutes"] * 60
                     if analysis.direction != "NEUTRO" and abs(analysis.score) >= config["min_score"] and time.time() - last_signal.get(asset, 0) >= cooldown:
