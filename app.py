@@ -1038,6 +1038,11 @@ class Handler(BaseHTTPRequestHandler):
                     make_admin = 1 if body.get("is_admin", True) else 0
                     if target == user_id and not make_admin:
                         return self.send_json(400, {"detail": "Você não pode remover o próprio acesso de ADM."})
+                    if not make_admin:
+                        admins = conn.execute("SELECT COUNT(*) AS n FROM users WHERE is_admin=1").fetchone()["n"]
+                        target_row = conn.execute("SELECT is_admin FROM users WHERE id=?", (target,)).fetchone()
+                        if target_row and target_row["is_admin"] and admins <= 1:
+                            return self.send_json(400, {"detail": "Não é possível remover o último ADM do painel."})
                     cursor = conn.execute("UPDATE users SET is_admin=? WHERE id=?", (make_admin, target))
                     if cursor.rowcount == 0:
                         return self.send_json(404, {"detail": "Usuário não encontrado."})
