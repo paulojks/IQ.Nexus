@@ -862,12 +862,13 @@ class Handler(BaseHTTPRequestHandler):
                         rows = conn.execute(f"""SELECT {column} AS label, COUNT(*) total,
                             SUM(CASE WHEN result='win' THEN 1 ELSE 0 END) wins,
                             SUM(CASE WHEN result='loss' THEN 1 ELSE 0 END) losses,
+                            SUM(CASE WHEN result='draw' THEN 1 ELSE 0 END) draws,
                             SUM(CASE WHEN result IS NULL THEN 1 ELSE 0 END) open
                             FROM paper_operations WHERE user_id=? GROUP BY {column} ORDER BY total DESC""", (user_id,)).fetchall()
                     out = []
                     for r in rows:
                         w, l = r["wins"] or 0, r["losses"] or 0
-                        out.append({"label": str(r["label"]), "total": r["total"] or 0, "wins": w, "losses": l,
+                        out.append({"label": str(r["label"]), "total": r["total"] or 0, "wins": w, "losses": l, "draws": r["draws"] or 0,
                                     "open": r["open"] or 0, "winrate": round(w / (w + l) * 100, 1) if (w + l) else 0})
                     return out
                 return self.send_json(200, {"total": total, "wins": wins, "losses": losses, "draws": draws, "open": open_ops,
