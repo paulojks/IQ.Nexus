@@ -157,7 +157,7 @@ Nenhuma credencial de corretora é pedida ou armazenada. O IQ.NEXUS não executa
 <div><label>Ativo</label><select id="jAsset"></select></div>
 <div><label>Direção</label><select id="jDir"><option>COMPRA</option><option>VENDA</option></select></div>
 <div><label>Valor (R$)</label><input id="jAmount" type="number" step="any" placeholder="Ex.: 20"></div>
-<div><label>Resultado</label><select id="jResult"><option value="win">✅ Acerto</option><option value="loss">❌ Erro</option></select></div>
+<div><label>Resultado</label><select id="jResult"><option value="win">✅ Acerto</option><option value="loss">❌ Erro</option><option value="draw">➖ Empate</option></select></div>
 <div><label>Lucro/prejuízo (R$)</label><input id="jProfit" type="number" step="any" placeholder="Ex.: 17 ou -20"></div>
 </div>
 <button onclick="addJournal()">Registrar operação</button>
@@ -293,7 +293,7 @@ async function createAlert(){try{alert((await req('POST','/api/alerts',{asset:$(
 async function deleteAlert(id){await req('POST','/api/alerts/delete',{id});loadAlerts()}
 async function loadJournal(){try{const d=await req('GET','/api/journal');
 $('journalSummary').innerHTML=d.total?`<p><b>${d.total}</b> operações · <b>${d.winrate}%</b> de acerto pessoal · resultado <b class="${d.profit>=0?'green':'red'}">${d.profit>=0?'+':'−'}R$ ${Math.abs(d.profit).toFixed(2).replace('.',',')}</b></p>`:'<p class="muted">Nenhuma operação registrada ainda.</p>';
-$('journalList').innerHTML=d.entries.slice(0,10).map(e=>`<p>${e.result==='win'?'✅':'❌'} <b>${e.asset}</b> ${e.direction} · R$ ${e.amount} · <span class="${e.profit>=0?'green':'red'}">${e.profit>=0?'+':'−'}R$ ${Math.abs(e.profit).toFixed(2).replace('.',',')}</span> <button class="secondary" style="padding:4px 9px" onclick="deleteJournal(${e.id})">Remover</button></p>`).join('')}catch(e){}}
+$('journalList').innerHTML=d.entries.slice(0,10).map(e=>`<p>${e.result==='win'?'✅':e.result==='draw'?'➖':'❌'} <b>${e.asset}</b> ${e.direction} · R$ ${e.amount} · <span class="${e.profit>=0?'green':'red'}">${e.profit>=0?'+':'−'}R$ ${Math.abs(e.profit).toFixed(2).replace('.',',')}</span> <button class="secondary" style="padding:4px 9px" onclick="deleteJournal(${e.id})">Remover</button></p>`).join('')}catch(e){}}
 async function addJournal(){try{alert((await req('POST','/api/journal',{asset:$('jAsset').value,direction:$('jDir').value,amount:+$('jAmount').value,result:$('jResult').value,profit:+$('jProfit').value})).message);loadJournal()}catch(e){alert(e.message)}}
 async function deleteJournal(id){await req('POST','/api/journal/delete',{id});loadJournal()}
 let soundOn=false,lastOpId=null;
