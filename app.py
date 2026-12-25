@@ -172,6 +172,10 @@ def make_report_pdf(lines: list[str], rows: list | None = None) -> bytes:
                     color = "0.80 0.15 0.15"
                 elif val == "empate":
                     color = "0.45 0.45 0.45"
+                elif val in ("COMPRA", "CALL"):
+                    color = "0.05 0.55 0.25"
+                elif val in ("VENDA", "PUT"):
+                    color = "0.80 0.15 0.15"
                 c.append(f"BT /F1 9 Tf {color} rg {x} {y} Td ({esc(val)}) Tj ET")
             y -= 16
         # rodapé
