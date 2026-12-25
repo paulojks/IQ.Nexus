@@ -511,8 +511,11 @@ def settle_due(user_id: int) -> None:
             candles = fetch_candles(row["asset"], row["timeframe"], force=True)
             exit_price = candles[-1]["close"]
             change = (exit_price / row["entry_price"] - 1) * 100
-            won = change > 0 if row["direction"] in ("CALL", "COMPRA") else change < 0
-            result = "win" if won else "loss" if change != 0 else "draw"
+            if abs(change) < 0.0005:
+                result = "draw"
+            else:
+                won = change > 0 if row["direction"] in ("CALL", "COMPRA") else change < 0
+                result = "win" if won else "loss"
             with db() as conn:
                 conn.execute("UPDATE paper_operations SET exit_price=?, result=?, change_percent=? WHERE id=?",
                              (exit_price, result, change, row["id"]))
@@ -537,6 +540,7 @@ def worker(user_id: int) -> None:
         pass
     error_streak = 0
     stale_warned: set[str] = set()
+    frozen: dict[str, tuple[float, int]] = {}
     try:
         while _running.get(user_id):
             _last_cycle[user_id] = time.time()
@@ -560,6 +564,14 @@ def worker(user_id: int) -> None:
                         if asset not in stale_warned:
                             stale_warned.add(asset)
                             add_log(user_id, f"{asset}: mercado fechado ou dado parado (candle de {int(candle_age // 60)} min atrás) — sinais suspensos até o dado voltar.")
+                        continue
+                    last_price, repeats = frozen.get(asset, (0.0, 0))
+                    repeats = repeats + 1 if analysis.price == last_price else 0
+                    frozen[asset] = (analysis.price, repeats)
+                    if repeats >= 4:
+                        if asset not in stale_warned:
+                            stale_warned.add(asset)
+                            add_log(user_id, f"{asset}: preço congelado em {analysis.price:.5f} há {repeats + 1} ciclos (mercado fechado?) — sinais suspensos até o preço voltar a andar.")
                         continue
                     stale_warned.discard(asset)
                     add_log(user_id, f"{asset} {config['timeframe']}: {analysis.price:.5f} | score {analysis.score:+d} | {analysis.direction} | RSI {analysis.rsi:.1f}")
