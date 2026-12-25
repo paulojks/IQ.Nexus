@@ -968,6 +968,7 @@ class Handler(BaseHTTPRequestHandler):
                             cursor = conn.execute("INSERT INTO users(email,password_hash,salt,created_at,is_admin,status,plan) VALUES(?,?,?,?,?,?,?)",
                                                   (email, hash_password(password, salt), salt.hex(), now_iso(), is_admin, status, desired))
                             user_id = cursor.lastrowid
+                            record_security_event("register", email)
                             if status == "pending":
                                 notify_admins(f"👤 Novo cadastro pendente no IQ.NEXUS Market: {email} — plano {desired.capitalize()} (R$ {PLAN_PRICES[desired]}/mês). Confirme o Pix e autorize na aba Administração.")
                                 return self.send_json(201, {"message": "Cadastro recebido! Aguarde a autorização do administrador para acessar o painel.",
@@ -987,9 +988,11 @@ class Handler(BaseHTTPRequestHandler):
                         row = conn.execute("SELECT * FROM users WHERE email=?", (email,)).fetchone()
                     if not row or not hmac.compare_digest(hash_password(password, bytes.fromhex(row["salt"])), row["password_hash"]):
                         login_failed(key)
+                        record_security_event("login_failed", email, ip)
                         return self.send_json(401, {"detail": "E-mail ou senha incorretos."})
                     _login_fails.pop(key, None)
                     if row["is_admin"]:
+                        record_security_event("admin_login", email, ip)
                         notify_admins(f"🔐 Login de administrador no IQ.NEXUS Market: {email} (IP {ip}). Se não foi você, troque a senha agora.")
                     if row["status"] == "pending":
                         return self.send_json(403, {"detail": "Seu cadastro ainda aguarda autorização do administrador."})
@@ -1346,6 +1349,54 @@ def weekly_report() -> None:
             print(f"Relatório semanal não enviado ao usuário {uid}: {exc}")
 
 
+def record_security_event(kind: str, email: str = "", ip: str = "") -> None:
+    """Registra evento de seguranca e alerta o ADM em padroes suspeitos."""
+    try:
+        with db() as conn:
+            conn.execute(
+                "CREATE TABLE IF NOT EXISTS security_events ("
+                "id INTEGER PRIMARY KEY AUTOINCREMENT, kind TEXT, email TEXT, ip TEXT, created_at TEXT)")
+            conn.execute("INSERT INTO security_events(kind,email,ip,created_at) VALUES(?,?,?,?)",
+                         (kind, email, ip, now_iso()))
+            since = (datetime.now(timezone.utc) - timedelta(minutes=10)).isoformat()
+            recent = conn.execute(
+                "SELECT COUNT(*) AS n FROM security_events WHERE kind=? AND created_at>=?",
+                (kind, since)).fetchone()["n"]
+        if kind == "login_failed" and recent == 10:
+            notify_admins(f"🚨 IQ.NEXUS: 10 senhas erradas em 10 minutos (ultimo: {email}, IP {ip}). "
+                          "Pode ser ataque de forca bruta; o bloqueio automatico ja esta atuando.")
+        elif kind == "register" and recent == 5:
+            notify_admins("🚨 IQ.NEXUS: 5 cadastros em 10 minutos. Pode ser cadastro em massa; "
+                          "confira a fila na aba Administracao antes de autorizar.")
+        elif kind == "admin_denied" and recent == 5:
+            notify_admins(f"🚨 IQ.NEXUS: 5 acessos negados a rotas de ADM em 10 minutos (IP {ip}).")
+    except Exception as exc:
+        print(f"Evento de seguranca: {exc}")
+
+
+def daily_security_summary() -> None:
+    """Uma vez por dia, resumo de seguranca no Telegram dos ADMs."""
+    today = datetime.now(timezone(timedelta(hours=-3))).date().isoformat()
+    if get_setting("last_security_summary") == today:
+        return
+    since = (datetime.now(timezone.utc) - timedelta(days=1)).isoformat()
+    with db() as conn:
+        conn.execute("INSERT OR REPLACE INTO settings(key,value) VALUES('last_security_summary',?)", (today,))
+        try:
+            rows = conn.execute(
+                "SELECT kind, COUNT(*) AS n FROM security_events WHERE created_at>=? GROUP BY kind",
+                (since,)).fetchall()
+        except Exception:
+            rows = []
+    counts = {r["kind"]: r["n"] for r in rows}
+    notify_admins(
+        "🛡️ IQ.NEXUS — Resumo de seguranca (24h)\n"
+        f"Logins de ADM: {counts.get('admin_login', 0)} · "
+        f"Senhas erradas: {counts.get('login_failed', 0)} · "
+        f"Cadastros novos: {counts.get('register', 0)} · "
+        f"Acessos negados a ADM: {counts.get('admin_denied', 0)}")
+
+
 def watchdog() -> None:
     """Vigia monitores ligados: se um parar ou travar, avisa e religa."""
     while True:
@@ -1362,6 +1413,10 @@ def watchdog() -> None:
             weekly_report()
         except Exception as exc:
             print(f"Relatório semanal: {exc}")
+        try:
+            daily_security_summary()
+        except Exception as exc:
+            print(f"Resumo de seguranca: {exc}")
         try:
             with db() as conn:
                 rows = conn.execute("SELECT user_id, config_json FROM user_config").fetchall()
