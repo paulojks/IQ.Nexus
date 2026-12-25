@@ -20,7 +20,7 @@ import zlib
 import time
 import urllib.parse
 import urllib.request
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
@@ -1297,6 +1297,55 @@ def check_price_alerts() -> None:
         add_log(alert["user_id"], message.replace("\n", " | "))
 
 
+def weekly_report() -> None:
+    """Domingo à noite (Fortaleza), envia o resumo da semana ao Telegram de cada usuário aprovado."""
+    fortaleza = timezone(timedelta(hours=-3))
+    now = datetime.now(fortaleza)
+    if now.weekday() != 6 or now.hour < 20:
+        return
+    week_key = now.strftime("%G-W%V")
+    if get_setting("last_weekly_report") == week_key:
+        return
+    since = (datetime.now(timezone.utc) - timedelta(days=7)).isoformat()
+    with db() as conn:
+        conn.execute("INSERT OR REPLACE INTO settings(key,value) VALUES('last_weekly_report',?)", (week_key,))
+        users = conn.execute("SELECT id FROM users WHERE status='approved'").fetchall()
+    for user in users:
+        uid = user["id"]
+        with db() as conn:
+            rows = conn.execute(
+                """SELECT asset, result, COUNT(*) n FROM paper_operations
+                   WHERE user_id=? AND entry_time>=? GROUP BY asset, result""",
+                (uid, since)).fetchall()
+        wins = sum(r["n"] for r in rows if r["result"] == "win")
+        losses = sum(r["n"] for r in rows if r["result"] == "loss")
+        draws = sum(r["n"] for r in rows if r["result"] == "draw")
+        total = wins + losses + draws
+        if not total:
+            continue
+        accuracy = round(wins / (wins + losses) * 100, 1) if (wins + losses) else 0
+        by_asset: dict[str, list[int]] = {}
+        for r in rows:
+            entry = by_asset.setdefault(r["asset"], [0, 0])
+            if r["result"] == "win":
+                entry[0] += r["n"]
+            elif r["result"] == "loss":
+                entry[1] += r["n"]
+        ranking = sorted(by_asset.items(),
+                           key=lambda kv: (kv[1][0] / sum(kv[1]) if sum(kv[1]) else 0), reverse=True)
+        lines = [f"📊 IQ.NEXUS — Resumo da semana",
+                 f"Sinais: {total} · ✅ {wins} acertos · ❌ {losses} erros · ➖ {draws} empates",
+                 f"Assertividade: {accuracy}%", ""]
+        for asset, (w, l) in ranking:
+            pct = round(w / (w + l) * 100, 1) if (w + l) else 0
+            lines.append(f"• {asset}: {pct}% ({w}/{l})")
+        lines += ["", "Sinais por indicadores técnicos, sem garantia de resultado. Opere com gestão de banca."]
+        try:
+            send_telegram(get_config(uid), "\n".join(lines))
+        except Exception as exc:
+            print(f"Relatório semanal não enviado ao usuário {uid}: {exc}")
+
+
 def watchdog() -> None:
     """Vigia monitores ligados: se um parar ou travar, avisa e religa."""
     while True:
@@ -1309,6 +1358,10 @@ def watchdog() -> None:
             daily_backup()
         except Exception as exc:
             print(f"Backup diário: {exc}")
+        try:
+            weekly_report()
+        except Exception as exc:
+            print(f"Relatório semanal: {exc}")
         try:
             with db() as conn:
                 rows = conn.execute("SELECT user_id, config_json FROM user_config").fetchall()
