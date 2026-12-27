@@ -597,6 +597,12 @@ def route_signal(config: dict, asset: str, message: str) -> None:
         send_telegram(config, message)
 
 
+def official_owner_id() -> int:
+    with db() as conn:
+        row = conn.execute("SELECT id FROM users WHERE is_admin=1 ORDER BY id LIMIT 1").fetchone()
+    return row["id"] if row else 0
+
+
 def is_admin(user_id: int) -> bool:
     with db() as conn:
         row = conn.execute("SELECT is_admin FROM users WHERE id=?", (user_id,)).fetchone()
@@ -910,10 +916,14 @@ class Handler(BaseHTTPRequestHandler):
                 settle_due(user_id)
                 return self.send_json(200, {"running": _running.get(user_id, False), "logs": _logs.get(user_id, [])[-60:]})
             if path == "/api/operations":
-                settle_due(user_id)
+                owner = official_owner_id()
+                settle_due(owner)
                 with db() as conn:
-                    rows = conn.execute("SELECT * FROM paper_operations WHERE user_id=? ORDER BY id DESC LIMIT 100", (user_id,)).fetchall()
-                return self.send_json(200, [dict(r) for r in rows])
+                    rows = conn.execute("SELECT * FROM paper_operations WHERE user_id=? ORDER BY id DESC LIMIT 100", (owner,)).fetchall()
+                out = [dict(r) for r in rows]
+                if not PLANS[user_plan(user_id)]["crypto"]:
+                    out = [r for r in out if r["asset"] not in CRYPTO_ASSETS]
+                return self.send_json(200, out)
             if path == "/api/admin/backup":
                 with db() as conn:
                     me = conn.execute("SELECT is_admin FROM users WHERE id=?", (user_id,)).fetchone()
@@ -970,25 +980,30 @@ class Handler(BaseHTTPRequestHandler):
                                         (user_id,)).fetchall()
                 return self.send_json(200, [dict(r) for r in rows])
             if path == "/api/operations/stats":
-                settle_due(user_id)
+                owner = official_owner_id()
+                settle_due(owner)
+                crypto_filter = "" if PLANS[user_plan(user_id)]["crypto"] else " AND asset NOT IN ('BTCUSD','ETHUSD','SOLUSD','XRPUSD','DOGEUSD','ADAUSD','LTCUSD')"
                 with db() as conn:
-                    row = conn.execute("""SELECT COUNT(*) total,
-                        SUM(CASE WHEN result='win' THEN 1 ELSE 0 END) wins,
-                        SUM(CASE WHEN result='loss' THEN 1 ELSE 0 END) losses,
-                        SUM(CASE WHEN result='draw' THEN 1 ELSE 0 END) draws,
-                        SUM(CASE WHEN result IS NULL THEN 1 ELSE 0 END) open
-                        FROM paper_operations WHERE user_id=?""", (user_id,)).fetchone()
+                    row = conn.execute(
+                        "SELECT COUNT(*) total, "
+                        "SUM(CASE WHEN result='win' THEN 1 ELSE 0 END) wins, "
+                        "SUM(CASE WHEN result='loss' THEN 1 ELSE 0 END) losses, "
+                        "SUM(CASE WHEN result='draw' THEN 1 ELSE 0 END) draws, "
+                        "SUM(CASE WHEN result IS NULL THEN 1 ELSE 0 END) open "
+                        "FROM paper_operations WHERE user_id=?" + crypto_filter, (owner,)).fetchone()
                 total, wins, losses, draws, open_ops = row["total"] or 0, row["wins"] or 0, row["losses"] or 0, row["draws"] or 0, row["open"] or 0
                 closed = wins + losses
                 def breakdown(column):
                     assert column in {"asset", "ABS(score)", "direction"}
                     with db() as conn:
-                        rows = conn.execute(f"""SELECT {column} AS label, COUNT(*) total,
-                            SUM(CASE WHEN result='win' THEN 1 ELSE 0 END) wins,
-                            SUM(CASE WHEN result='loss' THEN 1 ELSE 0 END) losses,
-                            SUM(CASE WHEN result='draw' THEN 1 ELSE 0 END) draws,
-                            SUM(CASE WHEN result IS NULL THEN 1 ELSE 0 END) open
-                            FROM paper_operations WHERE user_id=? GROUP BY {column} ORDER BY total DESC""", (user_id,)).fetchall()
+                        rows = conn.execute(
+                            f"SELECT {column} AS label, COUNT(*) total, "
+                            "SUM(CASE WHEN result='win' THEN 1 ELSE 0 END) wins, "
+                            "SUM(CASE WHEN result='loss' THEN 1 ELSE 0 END) losses, "
+                            "SUM(CASE WHEN result='draw' THEN 1 ELSE 0 END) draws, "
+                            "SUM(CASE WHEN result IS NULL THEN 1 ELSE 0 END) open "
+                            "FROM paper_operations WHERE user_id=?" + crypto_filter +
+                            f" GROUP BY {column} ORDER BY total DESC", (owner,)).fetchall()
                     out = []
                     for r in rows:
                         w, l = r["wins"] or 0, r["losses"] or 0
