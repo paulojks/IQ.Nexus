@@ -1417,7 +1417,9 @@ def weekly_report() -> None:
             lines.append(f"• {asset}: {pct}% ({w}/{l})")
         lines += ["", "Sinais por indicadores técnicos, sem garantia de resultado. Opere com gestão de banca."]
         try:
-            send_telegram(get_config(uid), "\n".join(lines))
+            config = get_config(uid)
+            if not send_to_channel(config, "channel_admin", "\n".join(lines)):
+                send_telegram(config, "\n".join(lines))
         except Exception as exc:
             print(f"Relatório semanal não enviado ao usuário {uid}: {exc}")
 
