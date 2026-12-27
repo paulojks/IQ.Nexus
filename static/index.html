@@ -257,6 +257,11 @@ Nenhuma credencial de corretora é pedida ou armazenada. O IQ.NEXUS não executa
 <label>Chave Pix</label><input id="pixKeyInput" placeholder="e-mail, telefone, CPF ou chave aleatória">
 <label>Nome do recebedor</label><input id="pixNameInput" placeholder="Seu nome ou empresa">
 <button onclick="savePix()">Salvar dados de pagamento</button></div>
+<div class="card"><h2>Canais do Telegram</h2><p class="muted">Crie os canais, coloque o bot como administrador e cole o ID de cada um (ex.: -1001234567890). Canal ADM recebe backup, login e alertas de segurança. Starter recebe só forex/ouro; Pro/Elite recebe todos os sinais. Vazio = tudo vai para o seu Telegram pessoal.</p>
+<label>Canal ADM (só você)</label><input id="channelAdmin" placeholder="-100...">
+<label>Canal Starter</label><input id="channelStarter" placeholder="-100...">
+<label>Canal Pro/Elite</label><input id="channelPro" placeholder="-100...">
+<button onclick="saveChannels()">Salvar canais</button></div>
 <div class="card"><h2>Backup do banco</h2><p class="muted">Todo dia o sistema envia um backup completo (contas, configurações e histórico de sinais) para o seu Telegram. Você também pode baixar ou enviar agora.</p>
 <button class="secondary" onclick="downloadBackup()">⬇ Baixar backup</button>
 <button class="secondary" onclick="sendBackup()">Enviar para meu Telegram</button></div>
@@ -279,6 +284,7 @@ function copyPix(){navigator.clipboard&&navigator.clipboard.writeText($('pixKey'
 async function downloadBackup(){const r=await fetch('/api/admin/backup',{headers:{Authorization:'Bearer '+token}});if(!r.ok){alert('Erro ao baixar backup');return}const b=await r.blob();const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download='iq-nexus-backup.json';a.click()}
 async function sendBackup(){try{alert((await req('POST','/api/admin/backup/send',{})).message)}catch(e){alert(e.message)}}
 async function renew(id){try{alert((await req('POST','/api/admin/renew',{user_id:id,days:30})).message);loadAdmin()}catch(e){alert(e.message)}}
+async function saveChannels(){try{alert((await req('POST','/api/admin/settings',{channel_admin:$('channelAdmin').value,channel_starter:$('channelStarter').value,channel_pro:$('channelPro').value})).message)}catch(e){alert(e.message)}}
 async function savePix(){try{alert((await req('POST','/api/admin/settings',{pix_key:$('pixKeyInput').value,pix_name:$('pixNameInput').value})).message)}catch(e){alert(e.message)}}
 async function auth(kind){try{const d=await req('POST','/api/auth/'+kind,{email:$('email').value,password:$('password').value,plan:chosenPlan});if(d.status==='pending'){$('authMsg').textContent='✅ '+d.message;return}token=d.token;localStorage.setItem('iqnexus_token',token);boot()}catch(e){$('authMsg').textContent=e.message}}
 function showTab(name){['dashboard','monitor','bank','help','admin'].forEach(t=>{$('tab-'+t).classList.toggle('hidden',t!==name);$('tabBtn-'+t).classList.toggle('active',t===name)})}
