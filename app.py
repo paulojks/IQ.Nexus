@@ -254,6 +254,9 @@ class _Connection:
             sql_pg = sql_pg.replace("INSERT OR REPLACE INTO user_config(user_id, config_json) VALUES(%s,%s)",
                                     "INSERT INTO user_config(user_id, config_json) VALUES(%s,%s) "
                                     "ON CONFLICT (user_id) DO UPDATE SET config_json=EXCLUDED.config_json")
+            sql_pg = re.sub(r"INSERT OR REPLACE INTO settings\(key,value\) VALUES\((.+)\)",
+                            r"INSERT INTO settings(key,value) VALUES(\1) ON CONFLICT (key) DO UPDATE SET value=EXCLUDED.value",
+                            sql_pg)
             cursor = self._conn.cursor()
             if sql_pg.lstrip().upper().startswith("INSERT INTO USERS") or \
                sql_pg.lstrip().upper().startswith("INSERT INTO PAPER_OPERATIONS"):
