@@ -881,8 +881,12 @@ class Handler(BaseHTTPRequestHandler):
                     row = conn.execute("SELECT id,email,is_admin,created_at,plan FROM users WHERE id=?", (user_id,)).fetchone()
                 if not row:
                     return self.send_json(404, {"detail": "Usuário não encontrado."})
+                plan = user_plan(user_id)
+                rules = PLANS[plan]
+                assets = supported_assets() if rules["crypto"] else [a for a in supported_assets() if a not in CRYPTO_ASSETS]
                 return self.send_json(200, {"user_id": row["id"], "email": row["email"],
-                                            "is_admin": bool(row["is_admin"]), "created_at": row["created_at"], "plan": user_plan(user_id)})
+                                            "is_admin": bool(row["is_admin"]), "created_at": row["created_at"], "plan": plan,
+                                            "assets": assets, "timeframes": rules["timeframes"]})
             if path == "/api/admin/users":
                 with db() as conn:
                     me = conn.execute("SELECT is_admin FROM users WHERE id=?", (user_id,)).fetchone()
