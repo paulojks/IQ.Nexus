@@ -871,6 +871,13 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send_json(200, [{"user_id": r["id"], "email": r["email"], "is_admin": bool(r["is_admin"]),
                                              "status": r["status"], "created_at": r["created_at"], "reset_requested_at": r["reset_requested_at"], "plan": r["plan"], "plan_expires_at": r["plan_expires_at"],
                                              "operations": r["operations"]} for r in rows])
+            if path == "/api/admin/settings":
+                with db() as conn:
+                    me = conn.execute("SELECT is_admin FROM users WHERE id=?", (user_id,)).fetchone()
+                    if not me or not me["is_admin"]:
+                        return self.send_json(403, {"detail": "Acesso restrito ao administrador."})
+                return self.send_json(200, {k: get_setting(k) for k in
+                    ("pix_key", "pix_name", "channel_admin", "channel_starter", "channel_pro")})
             if path == "/api/analysis":
                 asset = query.get("asset", ["EURUSD"])[0]
                 timeframe = query.get("timeframe", ["5m"])[0]
