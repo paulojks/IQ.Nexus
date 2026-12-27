@@ -518,11 +518,17 @@ def send_telegram_document(config: dict, filename: str, content: bytes, caption:
         response.read()
 
 
+_backup_sent_on = ""
+
+
 def daily_backup() -> None:
     """Uma vez por dia, envia o backup do banco para o Telegram dos ADMs."""
+    global _backup_sent_on
     today = datetime.now(timezone.utc).date().isoformat()
-    if get_setting("last_backup_on") == today:
+    if _backup_sent_on == today or get_setting("last_backup_on") == today:
+        _backup_sent_on = today
         return
+    _backup_sent_on = today
     content, counts = make_backup()
     with db() as conn:
         conn.execute("INSERT OR REPLACE INTO settings(key,value) VALUES('last_backup_on',?)", (today,))
@@ -1441,11 +1447,17 @@ def record_security_event(kind: str, email: str = "", ip: str = "") -> None:
         print(f"Evento de seguranca: {exc}")
 
 
+_security_summary_sent_on = ""
+
+
 def daily_security_summary() -> None:
     """Uma vez por dia, resumo de seguranca no Telegram dos ADMs."""
+    global _security_summary_sent_on
     today = datetime.now(timezone(timedelta(hours=-3))).date().isoformat()
-    if get_setting("last_security_summary") == today:
+    if _security_summary_sent_on == today or get_setting("last_security_summary") == today:
+        _security_summary_sent_on = today
         return
+    _security_summary_sent_on = today
     since = (datetime.now(timezone.utc) - timedelta(days=1)).isoformat()
     with db() as conn:
         conn.execute("INSERT OR REPLACE INTO settings(key,value) VALUES('last_security_summary',?)", (today,))
