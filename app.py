@@ -886,7 +886,7 @@ class Handler(BaseHTTPRequestHandler):
                 assets = supported_assets() if rules["crypto"] else [a for a in supported_assets() if a not in CRYPTO_ASSETS]
                 return self.send_json(200, {"user_id": row["id"], "email": row["email"],
                                             "is_admin": bool(row["is_admin"]), "created_at": row["created_at"], "plan": plan,
-                                            "assets": assets, "timeframes": rules["timeframes"]})
+                                            "assets": assets, "timeframes": rules["timeframes"], "invite_link": get_setting("invite_starter" if plan == "starter" else "invite_pro")})
             if path == "/api/admin/users":
                 with db() as conn:
                     me = conn.execute("SELECT is_admin FROM users WHERE id=?", (user_id,)).fetchone()
@@ -904,7 +904,7 @@ class Handler(BaseHTTPRequestHandler):
                     if not me or not me["is_admin"]:
                         return self.send_json(403, {"detail": "Acesso restrito ao administrador."})
                 return self.send_json(200, {k: get_setting(k) for k in
-                    ("pix_key", "pix_name", "channel_admin", "channel_starter", "channel_pro")})
+                    ("pix_key", "pix_name", "channel_admin", "channel_starter", "channel_pro", "invite_starter", "invite_pro")})
             if path == "/api/analysis":
                 asset = query.get("asset", ["EURUSD"])[0]
                 timeframe = query.get("timeframe", ["5m"])[0]
@@ -1216,7 +1216,7 @@ class Handler(BaseHTTPRequestHandler):
                     me = conn.execute("SELECT is_admin FROM users WHERE id=?", (user_id,)).fetchone()
                     if not me or not me["is_admin"]:
                         return self.send_json(403, {"detail": "Acesso restrito ao administrador."})
-                    for key in ("pix_key", "pix_name", "channel_admin", "channel_starter", "channel_pro"):
+                    for key in ("pix_key", "pix_name", "channel_admin", "channel_starter", "channel_pro", "invite_starter", "invite_pro"):
                         if key in body:
                             conn.execute("INSERT OR REPLACE INTO settings(key,value) VALUES(?,?)", (key, str(body[key]).strip()))
                 return self.send_json(200, {"message": "Configurações salvas."})
@@ -1555,7 +1555,7 @@ def watchdog() -> None:
                     with db() as conn:
                         conn.execute("UPDATE users SET expiry_alerted_on=? WHERE id=?", (today, u["id"]))
                     if days_left < 0:
-                        notify_admins(f"🚨 Assinatura vencida: {u['email']} (plano {u['plan'].capitalize()}). Acesso pausado até renovar.")
+                        notify_admins(f"🚨 Assinatura vencida: {u['email']} (plano {u['plan'].capitalize()}). Acesso ao painel pausado. Remova o cliente do canal {u['plan'].capitalize()} no Telegram até renovar.")
                     else:
                         notify_admins(f"⏰ Assinatura de {u['email']} (plano {u['plan'].capitalize()}) vence em {days_left} dia(s), em {u['plan_expires_at'][:10]}.")
         except Exception as exc:
