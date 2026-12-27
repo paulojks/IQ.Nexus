@@ -591,6 +591,12 @@ def route_signal(config: dict, asset: str, message: str) -> None:
         send_telegram(config, message)
 
 
+def is_admin(user_id: int) -> bool:
+    with db() as conn:
+        row = conn.execute("SELECT is_admin FROM users WHERE id=?", (user_id,)).fetchone()
+    return bool(row and row["is_admin"])
+
+
 def subscription_expired(user_id: int) -> bool:
     with db() as conn:
         row = conn.execute("SELECT is_admin, plan_expires_at FROM users WHERE id=?", (user_id,)).fetchone()
@@ -891,6 +897,8 @@ class Handler(BaseHTTPRequestHandler):
                     return self.send_json(403, {"detail": "No plano Starter os timeframes são 5m e 15m. Todos os timeframes estão no plano Pro."})
                 return self.send_json(200, analyze(asset, timeframe).public())
             if path == "/api/monitor/status":
+                if not is_admin(user_id):
+                    return self.send_json(200, {"running": False, "logs": []})
                 settle_due(user_id)
                 return self.send_json(200, {"running": _running.get(user_id, False), "logs": _logs.get(user_id, [])[-60:]})
             if path == "/api/operations":
@@ -1234,22 +1242,30 @@ class Handler(BaseHTTPRequestHandler):
                                  (int(body.get("id", 0)), user_id))
                 return self.send_json(200, {"message": "Alerta removido."})
             if path == "/api/config":
+                if not is_admin(user_id):
+                    return self.send_json(403, {"detail": "O monitor é administrado pela equipe IQ.NEXUS. Os sinais chegam no canal do seu plano."})
                 current = get_config(user_id)
                 if not body.get("telegram_token"):
                     body["telegram_token"] = current.get("telegram_token", "")
                 body.setdefault("monitor_enabled", current.get("monitor_enabled", False))
                 return self.send_json(200, public_config(save_config(user_id, body)))
             if path == "/api/monitor/start":
+                if not is_admin(user_id):
+                    return self.send_json(403, {"detail": "O monitor é administrado pela equipe IQ.NEXUS."})
                 config = get_config(user_id); config["monitor_enabled"] = True; save_config(user_id, config)
                 if _running.get(user_id):
                     return self.send_json(200, {"message": "Monitor já está rodando."})
                 start_worker(user_id)
                 return self.send_json(200, {"message": "Monitor iniciado. Ele religa sozinho se o servidor reiniciar."})
             if path == "/api/monitor/stop":
+                if not is_admin(user_id):
+                    return self.send_json(403, {"detail": "O monitor é administrado pela equipe IQ.NEXUS."})
                 config = get_config(user_id); config["monitor_enabled"] = False; save_config(user_id, config)
                 _running[user_id] = False
                 return self.send_json(200, {"message": "Monitor parado."})
             if path == "/api/telegram/test":
+                if not is_admin(user_id):
+                    return self.send_json(403, {"detail": "O monitor é administrado pela equipe IQ.NEXUS."})
                 config = get_config(user_id)
                 if not config.get("telegram_token") or not config.get("telegram_chat_id"):
                     return self.send_json(400, {"detail": "Configure token e chat ID do Telegram primeiro."})
