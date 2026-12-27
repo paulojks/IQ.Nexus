@@ -757,6 +757,7 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("X-Frame-Options", "DENY")
         self.send_header("Referrer-Policy", "no-referrer")
         self.send_header("Permissions-Policy", "camera=(), microphone=(), geolocation=(), payment=()")
+        self.send_header("Content-Security-Policy", "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'")
         self.send_header("Strict-Transport-Security", "max-age=31536000; includeSubDomains")
         super().end_headers()
 
@@ -849,8 +850,6 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send_json(200, {"status": "healthy", "mode": "signals-for-manual-trading", "assets": supported_assets()})
             if path == "/api/public/announcement":
                 return self.send_json(200, {"announcement": get_setting("announcement", "")})
-            if path == "/api/calendar":
-                return self.send_json(200, {"events": economic_calendar()})
             if path == "/api/public/stats":
                 with db() as conn:
                     rows = conn.execute("""SELECT o.result, COUNT(*) AS n FROM paper_operations o
@@ -867,6 +866,8 @@ class Handler(BaseHTTPRequestHandler):
             user = self.require_user()
             if not user: return
             user_id = user["user_id"]
+            if path == "/api/calendar":
+                return self.send_json(200, {"events": economic_calendar()})
             if path == "/api/config":
                 return self.send_json(200, public_config(get_config(user_id)))
             if path == "/api/me":
