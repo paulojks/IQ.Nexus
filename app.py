@@ -529,7 +529,12 @@ def daily_backup() -> None:
                f"Tamanho: {len(content) // 1024} KB\nGuarde este arquivo: ele restaura contas e histórico.")
     for admin in admins:
         try:
-            send_telegram_document(get_config(admin["id"]), f"iq-nexus-backup-{today}.json", content, caption)
+            config = get_config(admin["id"])
+            channel = get_setting("channel_admin")
+            if channel:
+                config = dict(config)
+                config["telegram_chat_id"] = channel
+            send_telegram_document(config, f"iq-nexus-backup-{today}.json", content, caption)
         except Exception as exc:
             print(f"Backup não enviado ao ADM {admin['id']}: {exc}")
 
@@ -540,7 +545,9 @@ def notify_admins(text: str) -> None:
             admins = conn.execute("SELECT id FROM users WHERE is_admin=1").fetchall()
         for admin in admins:
             try:
-                send_telegram(get_config(admin["id"]), text)
+                config = get_config(admin["id"])
+                if not send_to_channel(config, "channel_admin", text):
+                    send_telegram(config, text)
             except Exception:
                 pass
     except Exception:
@@ -554,6 +561,31 @@ def get_setting(key: str, default: str = "") -> str:
     with db() as conn:
         row = conn.execute("SELECT value FROM settings WHERE key=?", (key,)).fetchone()
     return row["value"] if row else os.environ.get(key.upper(), default)
+
+
+def send_to_channel(config: dict, channel_key: str, text: str) -> bool:
+    """Envia para um canal do Telegram configurado na Administracao, se houver."""
+    channel = get_setting(channel_key)
+    if not channel:
+        return False
+    cfg = dict(config)
+    cfg["telegram_chat_id"] = channel
+    send_telegram(cfg, text)
+    return True
+
+
+def route_signal(config: dict, asset: str, message: str) -> None:
+    """Sinal vai para o canal do plano: Starter sem cripto; Pro/Elite com tudo.
+    Sem canais configurados, cai no Telegram pessoal do dono do monitor."""
+    sent = False
+    try:
+        if asset not in CRYPTO_ASSETS:
+            sent = send_to_channel(config, "channel_starter", message) or sent
+        sent = send_to_channel(config, "channel_pro", message) or sent
+    except Exception:
+        sent = False
+    if not sent:
+        send_telegram(config, message)
 
 
 def subscription_expired(user_id: int) -> bool:
@@ -665,7 +697,7 @@ def worker(user_id: int) -> None:
                                    "\n⚠️ Sinal gerado por indicadores. Opere por sua conta e risco; não há garantia de resultado.")
                         add_log(user_id, message.replace("\n", " | "))
                         try:
-                            send_telegram(config, message)
+                            route_signal(config, asset, message)
                         except Exception as exc:
                             add_log(user_id, f"Telegram não enviado: {exc}")
                 except Exception as exc:
@@ -1139,10 +1171,10 @@ class Handler(BaseHTTPRequestHandler):
                     me = conn.execute("SELECT is_admin FROM users WHERE id=?", (user_id,)).fetchone()
                     if not me or not me["is_admin"]:
                         return self.send_json(403, {"detail": "Acesso restrito ao administrador."})
-                    for key in ("pix_key", "pix_name"):
+                    for key in ("pix_key", "pix_name", "channel_admin", "channel_starter", "channel_pro"):
                         if key in body:
                             conn.execute("INSERT OR REPLACE INTO settings(key,value) VALUES(?,?)", (key, str(body[key]).strip()))
-                return self.send_json(200, {"message": "Dados de pagamento salvos."})
+                return self.send_json(200, {"message": "Configurações salvas."})
             if path == "/api/journal":
                 asset = str(body.get("asset", "")).upper()
                 direction = str(body.get("direction", ""))
