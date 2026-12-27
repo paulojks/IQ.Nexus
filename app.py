@@ -1243,8 +1243,17 @@ class Handler(BaseHTTPRequestHandler):
                 config = get_config(user_id)
                 if not config.get("telegram_token") or not config.get("telegram_chat_id"):
                     return self.send_json(400, {"detail": "Configure token e chat ID do Telegram primeiro."})
-                send_telegram(config, "IQ.NEXUS Market: teste de alerta recebido com sucesso.")
-                return self.send_json(200, {"message": "Mensagem de teste enviada."})
+                sent = []
+                for key, label in (("channel_admin", "ADM"), ("channel_starter", "Starter"), ("channel_pro", "Pro")):
+                    try:
+                        if send_to_channel(config, key, f"✅ IQ.NEXUS: teste do canal {label} recebido com sucesso."):
+                            sent.append(label)
+                    except Exception:
+                        pass
+                if not sent:
+                    send_telegram(config, "IQ.NEXUS Market: teste de alerta recebido com sucesso.")
+                    sent = ["Telegram pessoal"]
+                return self.send_json(200, {"message": "Teste enviado para: " + ", ".join(sent) + "."})
             return self.send_json(404, {"detail": "Rota não encontrada"})
         except Exception as exc:
             return self.send_json(400, {"detail": str(exc)})
