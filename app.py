@@ -922,8 +922,12 @@ class Handler(BaseHTTPRequestHandler):
             if path == "/api/operations":
                 owner = official_owner_id()
                 settle_due(owner)
+                try:
+                    limit = max(1, min(2000, int(query.get("limit", ["100"])[0])))
+                except ValueError:
+                    limit = 100
                 with db() as conn:
-                    rows = conn.execute("SELECT * FROM paper_operations WHERE user_id=? ORDER BY id DESC LIMIT 100", (owner,)).fetchall()
+                    rows = conn.execute("SELECT * FROM paper_operations WHERE user_id=? ORDER BY id DESC LIMIT ?", (owner, limit)).fetchall()
                 out = [dict(r) for r in rows]
                 if not PLANS[user_plan(user_id)]["crypto"]:
                     out = [r for r in out if r["asset"] not in CRYPTO_ASSETS]
