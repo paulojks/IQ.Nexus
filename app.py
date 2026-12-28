@@ -1021,7 +1021,7 @@ class Handler(BaseHTTPRequestHandler):
                                             "by_direction": breakdown("direction")})
             return self.send_json(404, {"detail": "Rota não encontrada"})
         except Exception as exc:
-            return self.send_json(400, {"detail": str(exc)})
+            print(f"Erro interno: {type(exc).__name__}: {exc}"); return self.send_json(500, {"detail": "Erro interno. Tente novamente em instantes."})
 
     def do_POST(self):
         path = urllib.parse.urlparse(self.path).path
@@ -1036,8 +1036,7 @@ class Handler(BaseHTTPRequestHandler):
                     salt = os.urandom(32)
                     try:
                         with db() as conn:
-                            first_user = conn.execute("SELECT COUNT(*) AS cnt FROM users").fetchone()["cnt"] == 0
-                            is_admin = 1 if first_user or email == os.environ.get("ADMIN_EMAIL", "").strip().lower() else 0
+                            is_admin = 1 if email == os.environ.get("ADMIN_EMAIL", "").strip().lower() else 0
                             status = "approved" if is_admin else "pending"
                             desired = str(body.get("plan", "starter"))
                             if desired not in PLAN_PRICES:
@@ -1309,7 +1308,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send_json(200, {"message": "Teste enviado para: " + ", ".join(sent) + "."})
             return self.send_json(404, {"detail": "Rota não encontrada"})
         except Exception as exc:
-            return self.send_json(400, {"detail": str(exc)})
+            print(f"Erro interno: {type(exc).__name__}: {exc}"); return self.send_json(500, {"detail": "Erro interno. Tente novamente em instantes."})
 
 
 def start_worker(user_id: int) -> None:
